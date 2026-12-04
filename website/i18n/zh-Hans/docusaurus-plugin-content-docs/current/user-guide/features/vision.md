@@ -177,6 +177,10 @@ powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms;
 
 ## 支持的模型
 
+恢复聊天后，支持原生视觉输入的模型可以继续查看此会话近期上传的图片。原始图片字节按配置档和会话保存，最长保留 24 小时，恢复请求时校验内容摘要。远程链接或只留下截图占位符的旧消息需要重新附图。
+
+`config.yaml` 中的 `vision.replay_recent_images` 默认为 3。窗口按批次前移，以减少提示缓存变动，默认最多会带上 5 张近期图片。设为 0 即可关闭留存和恢复。
+
 图像粘贴适用于任何支持视觉的模型。图像以 base64 编码的 data URL 形式，按 OpenAI 视觉内容格式发送：
 
 ```json

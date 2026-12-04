@@ -373,7 +373,7 @@ def _persist_submit_user_row(session: dict, text: Any, display_kind: str | None)
     session["_submit_user_row"] = staged
 
 
-def _adopt_submit_user_row(session: dict, agent, persist_user_message: Any, text: Any) -> None:
+def _adopt_submit_user_row(session: dict, agent, persist_user_message: Any, text: Any, wire_content=None) -> None:
     """Hand the row written at submit to the turn as its user dict (``agent._pending_cli_user_message``,
     adopted by ``_stage_turn_user_message`` when the content matches). A prompt the prologue rewrote
     (@-expansion, image parts) first updates that row so the durable transcript replays what the model
@@ -383,14 +383,21 @@ def _adopt_submit_user_row(session: dict, agent, persist_user_message: Any, text
     staged = session.pop("_submit_user_row", None)
     if not isinstance(staged, dict) or agent is None or staged.get("content") != text:
         return
-    if staged["content"] != persist_user_message:
+    if staged["content"] != persist_user_message or isinstance(wire_content, list):
         from agent.session_persistence import _durable_content
         with _session_db(session) as db:
             if db is None:
                 return
             try:
-                db.set_user_message_content(
-                    session["session_key"], staged["_row_id"], _durable_content(persist_user_message))
+                projection = _durable_content(persist_user_message)
+                options = {}
+                if isinstance(wire_content, list):
+                    from agent.image_replay import RECEIPT, retained_metadata
+                    metadata = retained_metadata(agent, wire_content, projection, staged.get("display_metadata"))
+                    if metadata and RECEIPT in metadata:
+                        options["image_replay_receipt"] = metadata[RECEIPT]
+                        staged["display_metadata"] = metadata
+                db.set_user_message_content(session["session_key"], staged["_row_id"], projection, **options)
             except Exception:
                 logger.debug("submit-time user row update failed; the turn writes its own row", exc_info=True)
                 return

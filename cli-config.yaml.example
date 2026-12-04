@@ -854,6 +854,7 @@ prompt_caching:
 # API call, so both knobs below bound recurring cost:
 #
 # vision:
+#   replay_recent_images: 3  # Restore recent native images on resume. Set to 0 to disable retention and replay.
 #   # Byte budget for one embedded image (clamped 64 KiB..4 MiB). Raise it for
 #   # dense phone screenshots of tables that read as "unreadable" at 256 KB.
 #   embed_target_bytes: 262144

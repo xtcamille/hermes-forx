@@ -181,6 +181,10 @@ This is why Hermes uses a separate clipboard check — instead of receiving imag
 
 ## Supported Models
 
+When you resume a conversation, a native vision model can receive recent images supplied in that conversation. ForX retains the original inline image bytes in the owning profile for up to 24 hours and verifies their digest when rebuilding the request. Remote URLs and older messages that have only a screenshot placeholder require a fresh attachment.
+
+Set `vision.replay_recent_images` in `config.yaml` to choose the size of the replay window. The default is 3. The window advances in batches to preserve the cached prompt prefix, so up to five recent images may appear with the default. Set it to 0 to stop retention and replay.
+
 Image paste works with any vision-capable model. The image is sent as a base64-encoded data URL in the OpenAI vision content format:
 
 ```json

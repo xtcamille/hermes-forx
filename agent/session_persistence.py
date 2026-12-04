@@ -207,15 +207,23 @@ def _db_flush_row(agent, msg: Dict, is_current_turn_user: bool) -> Dict[str, Any
         and sanitize_context(content).strip() != content.strip()
     ):
         api_content = content
+    projection = _durable_content(content)
+    metadata = msg.get("display_metadata")
+    if role == "user" and isinstance(msg.get("content"), list):
+        from agent.image_replay import retained_metadata
+        metadata = retained_metadata(agent, msg["content"], projection, metadata)
+    elif (is_current_turn_user and role == "user" and isinstance(metadata, dict)
+          and "native_image_replay" in metadata and not msg.get(_DB_PERSISTED_MARKER)):
+        metadata = {k: v for k, v in metadata.items() if k != "native_image_replay"} or None
     # Key order is the divert-JSONL wire order (divert_session_transcript_jsonl).
     row = {
-        "role": role, "content": _durable_content(content), "tool_name": msg.get("tool_name"),
+        "role": role, "content": projection, "tool_name": msg.get("tool_name"),
         "tool_calls": msg["tool_calls"] if isinstance(msg.get("tool_calls"), list) else None,
         "tool_call_id": msg.get("tool_call_id"), "finish_reason": msg.get("finish_reason"),
         **{k: msg.get(k) for k in _ROW_REASONING_KEYS},
         "_compressed_summary": bool(msg.get(COMPRESSED_SUMMARY_METADATA_KEY)),
         "timestamp": timestamp, "api_content": api_content,
-        "display_kind": _summary_display_kind(msg), "display_metadata": msg.get("display_metadata"),
+        "display_kind": _summary_display_kind(msg), "display_metadata": metadata,
         "platform_message_id": msg.get("platform_message_id"),  # load-bearing for restart drain-window recovery dedup
     }
     if isinstance(msg.get("_row_id"), int):

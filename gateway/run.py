@@ -4540,13 +4540,14 @@ def _housekeeping_media_caches() -> None:
     from gateway.platforms.base import (
         cleanup_audio_cache, cleanup_document_cache, cleanup_image_cache, cleanup_screenshot_cache,
         cleanup_video_cache)
+    from agent.image_replay import cleanup_retained_images
     from tools.tool_result_storage import cleanup_spillover_cache
     from tools.environments.local import cleanup_terminal_temp_cache
     from tools.bot_mode_dm import cleanup_bot_dm_cache
     from tools.bot_relay import cleanup_bot_relay_artifacts
 
     for cache_name, cleanup_fn in (
-        ("Image", cleanup_image_cache), ("Document", cleanup_document_cache),
+        ("Image", cleanup_image_cache), ("Document", cleanup_document_cache), ("Retained image", cleanup_retained_images),
         ("Audio", cleanup_audio_cache), ("Video", cleanup_video_cache),
         ("Screenshot", cleanup_screenshot_cache), ("Spillover", cleanup_spillover_cache),
         ("Terminal temp", cleanup_terminal_temp_cache), ("Bot DM", cleanup_bot_dm_cache),

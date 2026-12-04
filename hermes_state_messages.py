@@ -386,13 +386,18 @@ class SessionMessagesMixin:
         if not session_id or not content or not display_kind:
             return False
         def _do(conn):
-            row = conn.execute("SELECT id FROM messages WHERE session_id = ? AND role = ? "
+            row = conn.execute("SELECT id, display_metadata FROM messages WHERE session_id = ? AND role = ? "
                 "AND content = ? AND active = 1 ORDER BY id DESC LIMIT 1",
                 (session_id, role, self._encode_content(content))).fetchone()
             if row is None:
                 return False
+            incoming = dict(self._decode_display_metadata(display_metadata) or {})
+            incoming.pop("native_image_replay", None)
+            retained = (self._decode_display_metadata(row[1]) or {}).get("native_image_replay")
+            if retained is not None:
+                incoming["native_image_replay"] = retained
             conn.execute("UPDATE messages SET display_kind = ?, display_metadata = ? WHERE id = ?",
-                (_scrub_surrogates(display_kind), self._encode_display_metadata(display_metadata), row[0]))
+                (_scrub_surrogates(display_kind), self._encode_display_metadata(incoming), row[0]))
             return True
         return self._execute_write(_do)
 
@@ -780,13 +785,20 @@ class SessionMessagesMixin:
             "AND role = 'user' AND active = 1 AND content IS ?",
             (_scrub_surrogates(api_content), row_id, session_id, self._encode_content(content)))
 
-    def set_user_message_content(self, session_id: str, row_id: int, content: Any) -> int:
+    def set_user_message_content(self, session_id: str, row_id: int, content: Any, *, image_replay_receipt=None) -> int:
         """Rewrite the content of ONE known active user row. Used when a user turn was written at submit
         time (before the agent ran) and the turn prologue then rewrote the prompt it persists (@-file
         expansion, native image parts): the early row must show what the transcript will replay, not the
         raw keystrokes, and the turn must not append a second row for the same input."""
         if not session_id or isinstance(row_id, bool) or not isinstance(row_id, int) or row_id <= 0:
             return 0
+        if image_replay_receipt is not None:
+            return self._write_rowcount(
+                """UPDATE messages SET content = ?, display_metadata = json_set(
+                       CASE WHEN json_valid(display_metadata) THEN display_metadata ELSE '{}' END,
+                       '$.native_image_replay', json(?))
+                   WHERE id = ? AND session_id = ? AND role = 'user' AND active = 1""",
+                (self._encode_content(content), json.dumps(image_replay_receipt), row_id, session_id))
         return self._write_rowcount(
             "UPDATE messages SET content = ? WHERE id = ? AND session_id = ? AND role = 'user' AND active = 1",
             (self._encode_content(content), row_id, session_id))

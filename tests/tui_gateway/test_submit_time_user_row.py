@@ -77,6 +77,43 @@ def test_turn_adopts_the_submit_row_and_writes_no_duplicate(monkeypatch, tmp_pat
         db.close()
 
 
+def test_desktop_submit_keeps_one_image_receipt_and_replays_the_live_caption(monkeypatch, tmp_path):
+    import base64
+
+    from agent.image_replay import RECEIPT, replay_for_agent
+
+    db = SessionDB(db_path=tmp_path / "state.db")
+    sid, key = _desktop_session(monkeypatch, db)
+    session = server._sessions[sid]
+    try:
+        source = tmp_path / "chart.png"
+        source.write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="))
+        live = [{"type": "text", "text": "Read the chart"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," +
+                                                     base64.b64encode(source.read_bytes()).decode()}}]
+        persisted = server._build_persist_user_message("Read the chart", [str(source)], live)
+        agent = _flush_agent(db, key)
+        agent.provider, agent.model, agent._current_turn_timestamp = "custom", "vision-fixture", 1
+        monkeypatch.setattr("agent.image_routing.decide_image_input_mode", lambda *_: "native")
+        assert server._persist_session_row_for_submit("rid", session, "Read the chart", None) is None
+        server._adopt_submit_user_row(session, agent, persisted, "Read the chart", wire_content=live)
+        source.unlink()
+        history = db.get_messages_as_conversation(key)
+        row, = history
+        assert "@image:" in row["content"] and RECEIPT in row["display_metadata"]
+        assert db.set_latest_matching_message_display_kind(
+            key, role="user", content=row["content"], display_kind="message", display_metadata='{"from":"desktop"}')
+        row, = db.get_messages_as_conversation(key)
+        assert row["display_metadata"]["from"] == "desktop"
+        request = [{"role": "user", "content": row["content"]}]
+        replay_for_agent(agent, [row], request, 1)
+        assert request[0]["content"] == live
+    finally:
+        server._sessions.pop(sid, None)
+        db.close()
+
+
 def test_failed_build_drops_the_staged_row_and_a_later_turn_never_adopts_it(monkeypatch, tmp_path):
     """The submit-time row is the durable record of THAT send only. A turn that ends before the agent runs
     (build failed / bounded wait expired) must drop the staging dict, and a later turn without a matching
