@@ -6,6 +6,7 @@ ran a terminal), remote backends get the translated in-sandbox path (probed for 
 else a copy in the sandbox temp dir; (3) ``enforce_turn_budget``."""
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -173,6 +174,31 @@ def generate_preview(content: str, max_chars: int = DEFAULT_PREVIEW_SIZE_CHARS) 
     return content[:last_nl + 1 if last_nl > max_chars // 2 else max_chars], True
 
 
+def _result_preview(content: str, tool_name: str, budget: int) -> tuple[str, bool]:
+    """Keep command status and the diagnostic tail. The persisted file stays byte-for-byte unchanged."""
+    if tool_name in {"terminal", "execute_code", _BUDGET_TOOL_NAME} and budget >= 120 and len(content) > budget:
+        try:
+            result = json.loads(content)
+        except (ValueError, RecursionError):
+            result = None
+        if isinstance(result, dict) and isinstance(result.get("output"), str) and (
+            "exit_code" in result or "returncode" in result or tool_name == "execute_code"
+        ):
+            from tools.tool_output_truncate import head_tail_split, truncation_notice
+            output = result["output"]
+            status = {k: result[k] for k in ("exit_code", "returncode", "status", "error") if k in result}
+            header = generate_preview(json.dumps(status, ensure_ascii=False), budget // 3)[0] + "\n"
+            room = budget - len(header)
+            if len(output) <= room:
+                return header + output, True
+            room -= len(truncation_notice(len(output), len(output)))
+            if room >= 2:
+                head, tail = head_tail_split(room)
+                omitted = len(output) - head - tail
+                return header + output[:head] + truncation_notice(omitted, len(output)) + output[-tail:], True
+    return generate_preview(content, max_chars=budget)
+
+
 def _write_to_sandbox(content: str, remote_path: str, env) -> bool:
     """Write content into the sandbox via env.execute(); True on success. Content goes through
     stdin, not the command string: Linux ``MAX_ARG_STRLEN`` caps one argv element at 128 KB,
@@ -229,7 +255,7 @@ def _build_persisted_message(preview: str, has_more: bool, original_size: int,
         "Recovery: page through the saved file with read_file (offset/limit) or "
         "process it with execute_code — do NOT re-request the same data from the "
         "remote API; the full result is already on disk.\n\n"
-        f"Preview (first {len(preview)} chars):\n"
+        f"Preview ({len(preview)} chars):\n"
         + preview + ("\n..." if has_more else "")
         + f"\n{PERSISTED_OUTPUT_CLOSING_TAG}")
 
@@ -256,7 +282,7 @@ def maybe_persist_tool_result(content: str, tool_name: str, tool_use_id: str, en
     if threshold == float("inf") or len(content) <= threshold:
         return content
     filename = _safe_result_filename(tool_use_id)
-    preview, has_more = generate_preview(content, max_chars=config.preview_size)
+    preview, has_more = _result_preview(content, tool_name, config.preview_size)
 
     def _persisted(path: str, host_suffix: str = "") -> str:
         logger.info("Persisted large tool result: %s (%s, %d chars -> %s%s)",
