@@ -704,12 +704,16 @@ def _swap_in_plugin(tmp_target: Path, target: Path, backup: Path, old_metadata: 
     replaced_existing = target.exists()
     if replaced_existing:
         os.replace(target, backup)
+    published = False
     try:
         os.replace(tmp_target, target)
+        published = True
         _write_install_metadata(new_metadata)
     except Exception:
-        if target.exists():
-            shutil.rmtree(target)
+        if published:
+            # Return the failed checkout to TemporaryDirectory. A raw rmtree can stop on
+            # read-only Git objects on Windows and prevent restoration of the old plugin.
+            os.replace(target, tmp_target)
         if replaced_existing and backup.exists():
             os.replace(backup, target)
         if old_metadata:
@@ -756,6 +760,10 @@ def _install_plugin_core(
         tmp_target = _resolve_subdir_within(tmp_clone, subdir) if subdir else tmp_clone
         _ensure_tree_readable(tmp_target, plugins_dir)
         manifest = _read_manifest_for_install(tmp_target)
+        from hermes_cli.plugins_manifest import requires_hermes_error
+        incompatible = requires_hermes_error(manifest)
+        if incompatible:
+            raise PluginOperationError(f"{manifest.get('name') or identifier} {incompatible}.")
         plugin_name = manifest.get("name") or (
             subdir.rstrip("/").rsplit("/", 1)[-1] if subdir else _repo_name_from_url(git_url))
         try:

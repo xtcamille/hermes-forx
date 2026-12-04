@@ -162,6 +162,7 @@ def load_catalog_entries(catalog_dir: Path, stars: dict[str, int] | None = None)
             "maintainer": str(raw.get("maintainer") or "").strip(),
             "subdir": str(raw.get("subdir") or "").strip(),
             "requiresHermes": str(raw.get("requires_hermes") or "").strip(),
+            "requiresForx": str(raw.get("requires_forx") or "").strip(),
             "platforms": _str_list(raw.get("platforms")),
             "capabilities": _normalize_capabilities(raw.get("capabilities")),
             "docsUrl": str(raw.get("docs_url") or "").strip(),

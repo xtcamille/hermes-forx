@@ -385,6 +385,9 @@ def _check_plugin(target: Path) -> Dict[str, Any]:
         },
     }
 
+    for field in ("requires_hermes", "requires_forx"):
+        if manifest_data.get(field):
+            catalog_preview[field] = str(manifest_data[field])
     catalog_yaml_preview = yaml.safe_dump(catalog_preview, sort_keys=False, allow_unicode=True)
 
     return {
@@ -477,6 +480,7 @@ def generate_catalog_yaml(
     capabilities: Optional[Dict[str, Any]] = None,
     requires_hermes: str = "",
     platforms: Optional[List[str]] = None,
+    requires_forx: str = "",
 ) -> str:
     """Generate compliant plugin-catalog YAML string."""
     name_clean = name.strip().lower()
@@ -503,6 +507,8 @@ def generate_catalog_yaml(
         data["version"] = str(version)
     if requires_hermes:
         data["requires_hermes"] = requires_hermes
+    if requires_forx:
+        data["requires_forx"] = requires_forx
     if platforms:
         data["platforms"] = platforms
 
@@ -778,7 +784,7 @@ def publish_plugin(
     resolved_category = category or check_res.get("category") or "tools"
 
     # Construct catalog YAML
-    caps = check_res.get("catalog_preview", {}).get("capabilities", {})
+    preview = check_res.get("catalog_preview", {})
     try:
         catalog_yaml_content = generate_catalog_yaml(
             name=name,
@@ -788,7 +794,9 @@ def publish_plugin(
             maintainer=resolved_maintainer,
             category=resolved_category,
             version=version,
-            capabilities=caps,
+            capabilities=preview.get("capabilities", {}),
+            requires_hermes=preview.get("requires_hermes", ""),
+            requires_forx=preview.get("requires_forx", ""),
         )
     except Exception as exc:
         return {

@@ -36,7 +36,7 @@ _KNOWN_MANIFEST_FIELDS: Set[str] = {
     "pip_dependencies", "provides_browser_providers", "provides_web_providers",
     "manifest_version", "api_version", "requires_plugins", "python_dependencies", "config_schema",
     "license", "homepage", "tags", "capabilities", "emits", "listens", "hermes", "depends",
-    "requires_hermes", "python_runtime",
+    "requires_hermes", "requires_forx", "python_runtime",
 }
 
 # Highest manifest schema version this Hermes understands.
@@ -368,6 +368,7 @@ class PluginManifest:
     # ``<key>:``; ``listens`` fully-qualified ``<plugin>:<event>`` names.
     emits: List[str] = field(default_factory=list)
     listens: List[str] = field(default_factory=list)
+    requires_forx: str = ""
 
 
 # ── requires_hermes version gate ─────────────────────────────────────────────
@@ -375,12 +376,16 @@ _VERSION_COMPARATOR_RE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*(.+?)\s*$")
 
 
 def running_hermes_version() -> str:
-    """Installed ``hermes-agent`` distribution version, else ``hermes_cli.__version__`` (source checkout)."""
+    """Hermes engine version in a distribution or a ForX source checkout."""
     try:
         return importlib.metadata.version("hermes-agent")
-    except Exception:
-        from hermes_cli import __version__
-        return __version__
+    except importlib.metadata.PackageNotFoundError:
+        import tomllib
+        try:
+            with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as project:
+                return tomllib.load(project)["project"]["version"]
+        except (OSError, KeyError, tomllib.TOMLDecodeError):
+            return ""
 
 
 def _version_tuple(v: str) -> Optional[tuple]:
@@ -409,14 +414,19 @@ def version_satisfies(spec: str, current: str) -> bool:
     return True
 
 
-def requires_hermes_error(manifest: "PluginManifest") -> Optional[str]:
-    """Load-blocking reason when the manifest's ``requires_hermes`` rejects the running version."""
-    if not manifest.requires_hermes:
-        return None
-    current = running_hermes_version()
-    if version_satisfies(manifest.requires_hermes, current):
-        return None
-    return f"requires hermes {manifest.requires_hermes}, running {current}"
+def requires_hermes_error(manifest: PluginManifest | Mapping[str, Any]) -> Optional[str]:
+    """The same runtime requirements apply to a catalog pin, staged tree and loaded plugin."""
+    engine = manifest.get("requires_hermes") if isinstance(manifest, Mapping) else manifest.requires_hermes
+    app = manifest.get("requires_forx") if isinstance(manifest, Mapping) else getattr(manifest, "requires_forx", "")
+    if engine:
+        current = running_hermes_version()
+        if not version_satisfies(str(engine), current):
+            return f"requires hermes {engine}, running {current}"
+    if app:
+        from hermes_cli import __version__
+        if not version_satisfies(str(app), __version__):
+            return f"requires ForX {app}, running {__version__}"
+    return None
 
 
 def portable_plugin_manifest(child: Path, source: str, prefix: str) -> PluginManifest:
@@ -476,6 +486,7 @@ def parse_manifest_file(
             provides_tools=data.get("provides_tools", []),
             provides_hooks=data.get("provides_hooks", []), source=source, path=str(plugin_dir),
             kind=kind, key=key, requires_hermes=str(data.get("requires_hermes") or "").strip(),
+            requires_forx=str(data.get("requires_forx") or "").strip(),
             capabilities=_parse_declared_capabilities(data.get("capabilities"), name),
             **_parse_manifest_v2_fields(data, key), emits=data.get("emits") or [],
             listens=data.get("listens") or [],

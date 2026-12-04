@@ -31,6 +31,7 @@ interface CatalogPlugin {
   maintainer: string;
   subdir?: string;
   requiresHermes?: string;
+  requiresForx?: string;
   platforms?: string[];
   capabilities?: PluginCapabilities;
   docsUrl?: string;
@@ -268,11 +269,12 @@ function PluginCard({
                 <span className={styles.metaValue}>{plugin.maintainer}</span>
               </div>
             )}
-            {plugin.requiresHermes && (
+            {(plugin.requiresHermes || plugin.requiresForx) && (
               <div className={styles.metaRow}>
                 <span className={styles.metaLabel}>Requires</span>
                 <span className={styles.metaValue}>
-                  <code>hermes {plugin.requiresHermes}</code>
+                  {[plugin.requiresHermes && `Hermes ${plugin.requiresHermes}`,
+                    plugin.requiresForx && `ForX ${plugin.requiresForx}`].filter(Boolean).join(" · ")}
                 </span>
               </div>
             )}

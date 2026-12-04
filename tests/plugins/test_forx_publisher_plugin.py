@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -192,6 +193,8 @@ def test_publish_plugin_dry_run(tmp_path):
     (plugin_dir / "plugin.yaml").write_text(
         "name: my-plugin\n"
         "version: 1.0.0\n"
+        "requires_forx: '>=0.1'\n"
+        "requires_hermes: '>=0.19'\n"
         "description: Great plugin\n"
         "author: Alice\n",
         encoding="utf-8",
@@ -209,6 +212,8 @@ def test_publish_plugin_dry_run(tmp_path):
     assert res["name"] == "my-plugin"
     assert "plugin-catalog/my-plugin.yaml" == res["catalog_entry_path"]
     assert "https://github.com/alice/my-plugin" in res["catalog_yaml"]
+    catalog = yaml.safe_load(res["catalog_yaml"])
+    assert catalog["requires_forx"] == ">=0.1" and catalog["requires_hermes"] == ">=0.19"
 
 
 def test_publish_plugin_mocked_github(tmp_path):

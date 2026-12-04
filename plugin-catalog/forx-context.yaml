@@ -6,7 +6,7 @@ description: Agent 会话上下文深度洞察、Token与成本统计、多维�
 maintainer: ForX
 tier: official
 category: desktop
-requires_hermes: ">=0.1"
+requires_forx: ">=0.1"
 docs_url: https://github.com/xtcamille/hermes-forx/tree/main/plugins/forx-context
 version: "0.1.0"
 platforms: []

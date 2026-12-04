@@ -84,6 +84,7 @@ class PluginCatalogEntry:
     image: str = ""              # https image URL on a GitHub host; shown on catalog cards
     platforms: List[str] = field(default_factory=list)  # empty = all OSes
     capabilities: CatalogCapabilities = field(default_factory=CatalogCapabilities)
+    requires_forx: str = ""
 
     @property
     def install_identifier(self) -> str:
@@ -95,7 +96,7 @@ class PluginCatalogEntry:
         return {
             "name": self.name, "repo": self.repo, "sha": self.sha, "description": self.description,
             "maintainer": self.maintainer, "tier": self.tier, "category": self.category,
-            "requires_hermes": self.requires_hermes,
+            "requires_hermes": self.requires_hermes, "requires_forx": self.requires_forx,
             "subdir": self.subdir, "docs_url": self.docs_url, "version": self.version, "image": self.image,
             "platforms": list(self.platforms),
             "capabilities": {
@@ -152,6 +153,7 @@ def entry_from_mapping(data: Any, label: str) -> Optional[PluginCatalogEntry]:
         description=str(data.get("description") or "").strip(),
         maintainer=str(data.get("maintainer") or "").strip(), tier=tier, category=category,
         requires_hermes=str(data.get("requires_hermes") or "").strip(),
+        requires_forx=str(data.get("requires_forx") or "").strip(),
         subdir=str(data.get("subdir") or "").strip(), docs_url=str(data.get("docs_url") or "").strip(),
         version=version, image=image,
         platforms=_str_list(data.get("platforms")),
@@ -384,4 +386,6 @@ def entry_capability_summary(entry: PluginCatalogEntry) -> str:
         bits.append(f"Platforms: {', '.join(entry.platforms)}.")
     if entry.requires_hermes:
         bits.append(f"Requires Hermes {entry.requires_hermes}.")
+    if entry.requires_forx:
+        bits.append(f"Requires ForX {entry.requires_forx}.")
     return " ".join(bits)

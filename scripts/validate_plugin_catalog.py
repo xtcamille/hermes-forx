@@ -63,6 +63,7 @@ KNOWN_KEYS = {
     "tier",
     "category",
     "requires_hermes",
+    "requires_forx",
     "docs_url",
     "version",
     "image",
@@ -91,16 +92,16 @@ def _is_nonempty_str(value: object) -> bool:
     return isinstance(value, str) and value.strip() != ""
 
 
-def _check_requires_hermes(spec: object, errors: list[str]) -> None:
+def _check_version_requirement(field: str, spec: object, errors: list[str]) -> None:
     if not isinstance(spec, str):
-        errors.append(f"requires_hermes must be a string, got {type(spec).__name__}")
+        errors.append(f"{field} must be a string, got {type(spec).__name__}")
         return
     if spec.strip() == "":
         return  # empty = no constraint
     for clause in spec.split(","):
         if not _COMPARATOR_RE.match(clause.strip()):
             errors.append(
-                f"requires_hermes clause {clause.strip()!r} is not a valid "
+                f"{field} clause {clause.strip()!r} is not a valid "
                 "comparator spec (expected e.g. '>=0.19')"
             )
 
@@ -146,8 +147,9 @@ def validate_entry(data: object) -> tuple[list[str], list[str]]:
     if category not in CATEGORIES:
         errors.append(f"category {category!r} must be one of {list(CATEGORIES)}")
 
-    if "requires_hermes" in data:
-        _check_requires_hermes(data["requires_hermes"], errors)
+    for field in ("requires_hermes", "requires_forx"):
+        if field in data:
+            _check_version_requirement(field, data[field], errors)
 
     version = data.get("version")
     if version is not None and (not isinstance(version, str) or not VERSION_RE.match(version)):

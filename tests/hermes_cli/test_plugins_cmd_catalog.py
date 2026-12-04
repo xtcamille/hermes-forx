@@ -52,7 +52,7 @@ def world(tmp_path, monkeypatch):
 
     def _entries():
         return [pc_cat.PluginCatalogEntry(name="cat-plugin", repo=repo.as_uri(), sha=state["pin"],
-                                          description="d", maintainer="t")]
+                                          description="d", maintainer="t", **state.get("requirements", {}))]
 
     monkeypatch.setattr(pc_cat, "load_catalog", lambda catalog_dir=None: _entries())
     monkeypatch.setattr(pc_cat, "fetch_live_catalog", lambda **_: None)  # in-tree only, no network
@@ -62,6 +62,26 @@ def world(tmp_path, monkeypatch):
 
 def _head(path: Path) -> str:
     return sp.run(["git", "rev-parse", "HEAD"], cwd=path, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize("requirement", ["requires_forx", "requires_hermes"])
+def test_incompatible_catalog_pin_keeps_installed_revision(world, requirement, monkeypatch):
+    from hermes_cli import __version__ as forx_version
+    from hermes_cli import plugins_manifest
+
+    monkeypatch.setattr(plugins_manifest, "running_hermes_version", lambda: "7.5.0")
+    state = world["state"]
+    state["requirements"] = {"requires_forx": f"=={forx_version}", "requires_hermes": "==7.5.0"}
+    installed, _, _ = cat.install_catalog_entry(pc_cat.get_live_catalog_entry("cat-plugin"), force=False)
+    sidecar = cat.read_catalog_sidecar(installed)
+    state["requirements"][requirement] = ">9999"
+    state["pin"] = world["sha2"]
+    with pytest.raises(pc.PluginOperationError, match="requires"):
+        cat.install_catalog_entry(pc_cat.get_live_catalog_entry("cat-plugin"), force=True)
+    result = pc.dashboard_update_user_plugin("cat-plugin")
+    assert not result["ok"] and world["sha1"][:8] in result["error"]
+    assert _head(installed) == world["sha1"]
+    assert cat.read_catalog_sidecar(installed) == sidecar
 
 
 def test_catalog_name_installs_pinned_sha_with_sidecar_then_update_repins(world, monkeypatch):

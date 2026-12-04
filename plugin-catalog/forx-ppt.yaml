@@ -6,7 +6,7 @@ description: ForX 原生 PPT 创作工作台：支持文档一键转PPT (Doc-to-
 maintainer: ForX
 tier: official
 category: desktop
-requires_hermes: ">=0.1"
+requires_forx: ">=0.1"
 docs_url: https://github.com/xtcamille/hermes-forx/tree/main/plugins/forx-ppt
 version: "0.2.0"
 platforms: []

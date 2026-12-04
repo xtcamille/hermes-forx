@@ -107,18 +107,18 @@ def _check_manifest_fields(report: ValidationReport, manifest: dict) -> None:
         report.add("manifest fields", True, "name, version, description present")
 
 
-def _check_requires_hermes(report: ValidationReport, manifest: dict) -> None:
-    spec = str(manifest.get("requires_hermes") or "").strip()
+def _check_version_requirement(report: ValidationReport, manifest: dict, field: str) -> None:
+    spec = str(manifest.get(field) or "").strip()
     if not spec:
-        report.add("requires_hermes", True, "not declared")
+        report.add(field, True, "not declared")
         return
     if _requires_hermes_spec_valid(spec):
-        report.add("requires_hermes", True, f"spec {spec!r} parses")
+        report.add(field, True, f"spec {spec!r} parses")
     else:
         report.add(
-            "requires_hermes",
+            field,
             False,
-            f"requires_hermes spec {spec!r} does not parse "
+            f"{field} spec {spec!r} does not parse "
             "(expected e.g. \">=0.19\" or \">=0.19, <1.0\")",
         )
 
@@ -507,7 +507,9 @@ def validate_plugin_dir(plugin_dir: Path) -> ValidationReport:
     report.add("manifest", True, "plugin.yaml parses")
 
     _check_manifest_fields(report, manifest)
-    _check_requires_hermes(report, manifest)
+    _check_version_requirement(report, manifest, "requires_hermes")
+    if "requires_forx" in manifest:
+        _check_version_requirement(report, manifest, "requires_forx")
     _check_config_spec(report, manifest)
     _check_requires_env(report, manifest)
     _check_loadable(report, plugin_dir)

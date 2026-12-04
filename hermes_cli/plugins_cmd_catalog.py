@@ -119,13 +119,22 @@ def removed_annotation(name: str, dir_path, removed_entries: List[RemovedEntry])
 
 # ── Catalog-aware install / update ───────────────────────────────────────────
 
+def catalog_version_error(entry: PluginCatalogEntry) -> Optional[str]:
+    from hermes_cli.plugins_manifest import requires_hermes_error
+    reason = requires_hermes_error({"requires_hermes": entry.requires_hermes, "requires_forx": entry.requires_forx})
+    return f"{entry.name} {reason}." if reason else None
+
+
 def install_catalog_entry(entry: PluginCatalogEntry, *, force: bool, ref: Optional[str] = None,
                           allow_removed: bool = False, scan_decision_cb=None, python_deps: bool = True) -> tuple:
     """``_install_plugin_core`` at the catalog pin (an explicit *ref* wins) + provenance sidecar.
     Returns the core's ``(target, manifest, installed_name)``."""
-    from hermes_cli.plugins_cmd import _install_plugin_core
+    from hermes_cli.plugins_cmd import PluginOperationError, _install_plugin_core
     if not allow_removed:
         raise_if_removed(entry.name, entry.repo)
+    reason = catalog_version_error(entry)
+    if reason:
+        raise PluginOperationError(reason)
     target, manifest, installed_name = _install_plugin_core(
         entry.install_identifier, force=force, ref=ref or entry.sha, scan_decision_cb=scan_decision_cb,
         reviewed_pin=entry.sha, python_deps=python_deps)
@@ -145,6 +154,9 @@ def repin_catalog_plugin(target: Path, sidecar: dict, *, force_fetch: bool = Tru
             "See `hermes plugins info` and the removed blocklist.")
     if str(sidecar.get("sha") or "").strip().lower() == entry.sha.strip().lower():
         return entry.sha, False
+    reason = catalog_version_error(entry)
+    if reason:
+        raise PluginOperationError(f"{reason} Keeping the installed revision {str(sidecar.get('sha') or '')[:8]}.")
     was_enabled = _get_enabled_set()  # the force reinstall must not flip activation state
     install_catalog_entry(entry, force=True)
     _save_enabled_set(was_enabled)
@@ -229,6 +241,7 @@ def cmd_info(name: str) -> None:
     rows = [("Repo", entry.repo), ("Subdir", entry.subdir), ("Version", entry.version), ("Pinned SHA", entry.sha),
             ("Image", entry.image),
             ("Maintainer", entry.maintainer), ("Requires", f"hermes {entry.requires_hermes}" if entry.requires_hermes else ""),
+            ("Requires", f"ForX {entry.requires_forx}" if entry.requires_forx else ""),
             ("Platforms", ", ".join(entry.platforms)), ("Docs", entry.docs_url)]
     for label, value in rows:
         if value:

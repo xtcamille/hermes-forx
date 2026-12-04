@@ -1,6 +1,7 @@
 name: forx-ppt
 label: PPT 创作台
 version: 0.2.0
+requires_forx: ">=0.1"
 kind: standalone
 description: Editable PPTX creation with 10 native layouts, Doc-to-Deck conversion, master inheritance and conversational editing.
 author: ForX
