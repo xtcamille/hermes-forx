@@ -196,7 +196,9 @@ def test_template_add_slides(workdir):
 
 
 def test_template_add_blank_slide_keeps_explicit_title(workdir):
-    template = workdir / "template.pptx"
+    from pptx import Presentation
+    template = workdir / "blank-layout-template.pptx"
+    Presentation().save(template)
     add_spec = workdir / "add_blank.json"
     write_json(add_spec, {"slides": [
         {"layout": 6, "title": "Blank layout title"}]})

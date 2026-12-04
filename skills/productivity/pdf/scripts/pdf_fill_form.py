@@ -69,14 +69,18 @@ def main() -> int:
     # Flattening bakes only the fields it is handed and the widgets are removed
     # afterwards, so fields the JSON leaves out are baked with their current value.
     to_write = fill
+    update_options = {"auto_regenerate": False}
     if args.flatten:
+        from inspect import signature
+        if "flatten" not in signature(writer.update_page_form_field_values).parameters:
+            print("This pypdf version cannot flatten appearances. Upgrade pypdf to use --flatten.", file=sys.stderr)
+            return 2
+        update_options.update(flags=1, flatten=True)
         to_write = {name: info["/V"] for name, info in field_info.items()
                     if info.get("/V") not in (None, "")}
         to_write.update(fill)
     for page in writer.pages:
-        writer.update_page_form_field_values(
-            page, to_write, flags=1 if args.flatten else 0,
-            auto_regenerate=False, flatten=args.flatten)
+        writer.update_page_form_field_values(page, to_write, **update_options)
 
     root = writer._root_object
     flattened = args.flatten

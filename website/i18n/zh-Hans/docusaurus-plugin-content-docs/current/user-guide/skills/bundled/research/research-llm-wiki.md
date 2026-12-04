@@ -16,7 +16,7 @@ Karpathy 的 LLM Wiki：构建/查询互联 Markdown 知识库。
 |---|---|
 | 来源 | 内置（默认安装） |
 | 路径 | `skills/research/llm-wiki` |
-| 版本 | `2.1.0` |
+| 版本 | `2.2.0` |
 | 作者 | Hermes Agent |
 | 许可证 | MIT |
 | 平台 | linux, macos, windows |
@@ -344,6 +344,10 @@ wiki = "<WIKI_PATH>"
 ⑫ **报告发现结果**，附具体文件路径和建议操作，按严重程度分组（断开链接 > 孤立页面 > 来源漂移 > 有争议页面 > 过时内容 > 样式问题）。
 
 ⑬ **追加到 log.md：** `## [YYYY-MM-DD] lint | N issues found`
+
+### 4. 可选的类型化关系
+
+用户可以为一个 Wiki 启用带证据的关系，例如“论文使用数据集”或“方法改进自前作”。先阅读技能目录中的 `references/typed-graph.md`，确认需要回答的跨页面问题，再由用户批准 `SCHEMA.md` 的 `## Relations` 定义。各条关系写在页面的 `relations` 元数据中，并标出来源。合并同名实体前，先向用户列出依据。
 
 ## Wiki 使用方法
 
