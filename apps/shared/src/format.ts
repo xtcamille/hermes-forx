@@ -25,3 +25,15 @@ export function compactNumber(value: null | number | undefined): string {
 
   return `${Math.round(num)}`
 }
+
+/** Window reported by the backend, in epoch seconds. A cumulative hit ratio has no deadline. */
+export function formatPromptCacheWindow(
+  deadline: unknown,
+  now = Date.now(),
+  labels = { live: 'live', cold: 'cold', unknown: 'unknown' }
+): string {
+  if (typeof deadline !== 'number' || !Number.isFinite(deadline)) return labels.unknown
+  const seconds = Math.ceil(deadline - now / 1000)
+  if (seconds <= 0) return labels.cold
+  return `${labels.live} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}

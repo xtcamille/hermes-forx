@@ -3857,6 +3857,7 @@ export const en: Translations = {
       toggleApprovalMode: 'Approvals',
       toggleBackendVersion: 'Backend version',
       toggleCacheHitRate: 'Cache hit rate',
+      cacheWindow: { live: 'Cache live', cold: 'Cache window expired', unknown: 'Unknown' },
       toggleCommandCenter: 'Command Center',
       toggleContextUsage: 'Context meter',
       toggleRunningTimer: 'Turn timer',

@@ -18039,7 +18039,8 @@
           "list",
           "toggle",
           "install",
-          "update"
+          "update",
+          "remove"
         ],
         "title": "PluginsAction",
         "type": "string"
@@ -18069,7 +18070,7 @@
       },
       "PluginsManageParams": {
         "additionalProperties": false,
-        "description": "``toggle``: ``key``/``name`` + ``enable``; ``install``: ``identifier``/``repo`` or ``catalog_name``\n(+ ``force``, ``enable``, ``ref``); ``update``: ``name``.",
+        "description": "``toggle``: ``key``/``name`` + ``enable``; ``install``: ``identifier``/``repo`` or ``catalog_name``\n(+ ``force``, ``enable``, ``ref``); ``update``: ``name``; ``remove``: ``name``.",
         "properties": {
           "profile": {
             "anyOf": [
@@ -27235,6 +27236,18 @@
             "default": null,
             "title": "Cache Hit Pct"
           },
+          "prompt_cache_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prompt Cache Until"
+          },
           "cache_read": {
             "anyOf": [
               {
@@ -31450,6 +31463,18 @@
             ],
             "default": null,
             "title": "Cache Hit Pct"
+          },
+          "prompt_cache_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prompt Cache Until"
           },
           "cache_read": {
             "anyOf": [

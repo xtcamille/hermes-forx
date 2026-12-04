@@ -30,7 +30,7 @@ import {
   Zap
 } from '@/lib/icons'
 import { runtimeReadinessDisplay, type RuntimeReadinessResult } from '@/lib/runtime-readiness'
-import { cacheHitLabel, contextBarLabel, LiveDuration, tokensPerSecondLabel, usageContextLabel } from '@/lib/statusbar'
+import { cacheHitLabel, CacheWindow, contextBarLabel, LiveDuration, tokensPerSecondLabel, usageContextLabel } from '@/lib/statusbar'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import { resolveVersionStatus } from '@/lib/version-status'
@@ -678,7 +678,9 @@ export function useStatusbarItems({
         id: 'cache-hit-rate',
         // Same never-self-hide rule as the context meter: opted in means a
         // placeholder until the first cached turn reports, not a vanished item.
-        label: cacheHit || '—',
+        label: typeof currentUsage.prompt_cache_until === 'number'
+          ? <>{cacheHit && `${cacheHit} · `}<CacheWindow deadline={currentUsage.prompt_cache_until} /></>
+          : cacheHit || '—',
         title: copy.cacheHitRateTitle,
         toggleLabel: copy.toggleCacheHitRate,
         variant: 'text'
@@ -724,6 +726,7 @@ export function useStatusbarItems({
       backendVersionItem,
       busy,
       cacheHit,
+      currentUsage.prompt_cache_until,
       chatOpen,
       clientVersionItem,
       contextBar,

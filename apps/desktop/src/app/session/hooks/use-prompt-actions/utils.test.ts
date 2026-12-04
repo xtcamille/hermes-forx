@@ -522,6 +522,11 @@ describe('renderRpcResult', () => {
   })
 
   describe('session.usage', () => {
+    it('reports an unknown window from a new backend while preserving earlier backend responses', () => {
+      const usage = { calls: 1, input: 10, output: 2, total: 12 }
+      expect(renderRpcResult({ ...usage, prompt_cache_until: null }, 'usage')).toContain('Prompt cache (estimated): unknown')
+      expect(renderRpcResult(usage, 'usage')).not.toContain('Prompt cache')
+    })
     it('formats calls / input / output / total with thousands separators', () => {
       expect(renderRpcResult({ calls: 12, input: 1_234_567, output: 89_012, total: 1_323_579 }, 'usage')).toBe(
         'Usage: 12 calls · 1,234,567 in / 89,012 out · 1,323,579 total'

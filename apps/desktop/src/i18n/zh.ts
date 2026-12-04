@@ -3935,6 +3935,7 @@ export const zh = defineLocale({
       toggleApprovalMode: '审批',
       toggleBackendVersion: '后端版本',
       toggleCacheHitRate: '缓存命中率',
+      cacheWindow: { live: '缓存预计有效', cold: '预计缓存窗口已过', unknown: '未知' },
       toggleCommandCenter: '命令中心',
       toggleContextUsage: '上下文用量',
       toggleRunningTimer: '回合计时',

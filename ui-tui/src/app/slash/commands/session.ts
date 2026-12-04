@@ -1,4 +1,4 @@
-import { compactNumber } from '@hermes/shared/format'
+import { compactNumber, formatPromptCacheWindow } from '@hermes/shared/format'
 
 import { usageBarsText } from '../../../components/overlayPrimitives.js'
 import { introMsg, toTranscriptMessages } from '../../../domain/messages.js'
@@ -740,6 +740,7 @@ export const sessionCommands: SlashCommand[] = [
           ['Total tokens', f(r.total)],
           ['API calls', f(r.calls)]
         ]
+        if ('prompt_cache_until' in r) rows.push(['Prompt cache (estimated)', formatPromptCacheWindow(r.prompt_cache_until)])
 
         const sections: PanelSection[] = [{ rows }]
 

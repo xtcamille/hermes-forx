@@ -245,6 +245,7 @@ export interface SessionUsageResponse {
   avg_latency_s?: number
   avg_tps?: number
   cache_hit_pct?: number
+  prompt_cache_until?: number | null
   cache_read?: number
   cache_write?: number
   calls?: number

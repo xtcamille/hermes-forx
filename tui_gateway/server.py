@@ -1957,6 +1957,7 @@ def _restart_slash_worker(sid: str, session: dict):
 
 
 def _get_usage(agent) -> dict:
+    from agent.prompt_cache_clock import cache_window_until
     g = lambda k, fb=None: getattr(agent, k, 0) or (getattr(agent, fb, 0) if fb else 0)
     usage = {
         "model": getattr(agent, "model", "") or "",
@@ -1967,6 +1968,8 @@ def _get_usage(agent) -> dict:
         "calls": g("session_api_calls"),
     }
     comp = getattr(agent, "context_compressor", None)
+    # Explicit null means the provider did not give us a window. Older backends omit the field.
+    usage["prompt_cache_until"] = cache_window_until(agent)
     if comp:
         from agent.context_breakdown import context_usage_fields
         usage.update(context_usage_fields(comp))

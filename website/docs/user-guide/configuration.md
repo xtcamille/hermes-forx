@@ -2291,6 +2291,7 @@ Notes:
 
 - An empty list (the default) keeps the standard set — everything except `total_tokens` and `git_branch`.
 - The config controls **visibility, not order**; fields render in their built-in positions.
+- `/usage` shows the estimated prompt-cache window after a provider reports a timed cache tier. ForX leaves the window unknown for New API and other compatible routes that return only a hit count. The Desktop cache-hit indicator displays the remaining time when available.
 - Narrow terminals still drop wide-mode-only fields (`context_detail`, `cache_hit`, `latency`, `tps`, `prompt_elapsed`, `idle_since`) regardless of config (`cache_hit` also shows in the medium ≥52-col tier).
 - `latency`/`tps` stay hidden until API calls have been recorded (e.g. the Codex app-server backend reports no latency).
 - `battery` and `title` visibility here compose with their own toggles (`/battery`, `/title`) — both must be on for the segment to show.

@@ -1,5 +1,6 @@
 import type { AppendMessage } from '@assistant-ui/react'
 import { JsonRpcGatewayError } from '@hermes/shared'
+import { formatPromptCacheWindow } from '@hermes/shared/format'
 
 import { translateNow, type Translations } from '@/i18n'
 import type { ChatMessage } from '@/lib/chat-messages'
@@ -593,6 +594,9 @@ export function renderRpcResult(response: unknown, name: string): string {
       `Usage: ${calls.toLocaleString()} calls · ${input.toLocaleString()} in / ${output.toLocaleString()} out · ${total.toLocaleString()} total`
     ]
 
+    if ('prompt_cache_until' in r) {
+      lines.push(`Prompt cache (estimated): ${formatPromptCacheWindow(r.prompt_cache_until)}`)
+    }
     // Provider account limits (e.g. Codex quota windows) first, then Nous credits — same order as CLI /usage.
     for (const extra of [r.account_lines, r.credits_lines]) {
       if (Array.isArray(extra)) {

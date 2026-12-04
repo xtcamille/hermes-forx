@@ -868,6 +868,7 @@ export interface UsageStats {
   avg_tps?: number
   /** Session prompt-cache hit rate, 0–100. Omitted (not 0) when the provider reports no cache reads. */
   cache_hit_pct?: number
+  prompt_cache_until?: number | null
   calls: number
   context_max?: number
   context_percent?: number

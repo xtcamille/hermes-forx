@@ -627,6 +627,7 @@ export interface Usage {
   context_source?: string | null
   context_estimated?: boolean | null
   cache_hit_pct?: number | null
+  prompt_cache_until?: number | null
   cache_read?: number | null
   cache_write?: number | null
   avg_latency_s?: number | null
@@ -2797,6 +2798,7 @@ export interface SessionUsageResult {
   context_source?: string | null
   context_estimated?: boolean | null
   cache_hit_pct?: number | null
+  prompt_cache_until?: number | null
   cache_read?: number | null
   cache_write?: number | null
   avg_latency_s?: number | null
@@ -3655,7 +3657,7 @@ export interface LegacyPluginRow {
   version: string
   enabled: boolean
 }
-/** ``toggle``: ``key``/``name`` + ``enable``; ``install``: ``identifier``/``repo`` or ``catalog_name`` (+ ``force``, ``enable``, ``ref``); ``update``: ``name``. */
+/** ``toggle``: ``key``/``name`` + ``enable``; ``install``: ``identifier``/``repo`` or ``catalog_name`` (+ ``force``, ``enable``, ``ref``); ``update``: ``name``; ``remove``: ``name``. */
 export interface PluginsManageParams {
   profile?: string | null
   action?: PluginsAction
@@ -3668,7 +3670,7 @@ export interface PluginsManageParams {
   force?: boolean | null
   ref?: string | null
 }
-export type PluginsAction = 'list' | 'toggle' | 'install' | 'update'
+export type PluginsAction = 'list' | 'toggle' | 'install' | 'update' | 'remove'
 /** ``list`` → ``plugins`` + counts; ``toggle`` → ``ok``/``unchanged``/``name``/``plugin``; ``install`` → ``hermes_cli.plugins_cmd.dashboard_install_plugin``'s ok payload; ``update`` → ``ok``/``unchanged``/``sha``. */
 export interface PluginsManageResult {
   plugins?: AgentPluginRow[] | null

@@ -196,6 +196,7 @@ def _usage_agent_stats_lines(agent) -> list[str]:
     """/usage session block for a live agent: rate limits, token breakdown (matches the CLI),
     context window and compression count."""
     lines: list[str] = []
+    from agent.prompt_cache_clock import cache_window_until, format_cache_window
     rl_state = agent.get_rate_limit_state()
     if rl_state and rl_state.has_data:
         from agent.rate_limit_tracker import format_rate_limit_compact
@@ -207,6 +208,7 @@ def _usage_agent_stats_lines(agent) -> list[str]:
         t("gateway.usage.label_output_tokens", count=_fmt(_n(agent, "session_output_tokens"))),
         t("gateway.usage.label_total", count=_fmt(agent.session_total_tokens)),
         t("gateway.usage.label_api_calls", count=agent.session_api_calls),
+        f"Prompt cache: {format_cache_window(cache_window_until(agent))}",
     ]
     ctx = agent.context_compressor
     if ctx.last_prompt_tokens > 0:

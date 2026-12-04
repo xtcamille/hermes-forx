@@ -85,13 +85,17 @@ def perform_api_call(
         thinking_spinner = stop_thinking_spinner(agent, thinking_spinner)
 
     _use_streaming = _should_stream(agent)
+    # A middleware cache can finish the request without a provider call.
+    agent._prompt_cache_attempt = None
 
     def _perform_api_call(next_api_kwargs):
+        from agent.prompt_cache_clock import mark_cache_attempt
         if agent.api_mode == "codex_responses":
             next_api_kwargs = agent._get_transport().preflight_kwargs(
                 next_api_kwargs, allow_stream=False, is_github_responses=agent._is_copilot_url(),
                 sanitize_harmony_tokens=agent._is_codex_backend(),
             )
+        mark_cache_attempt(agent)
         if _use_streaming:
             return agent._interruptible_streaming_api_call(
                 next_api_kwargs, on_first_delta=_stop_spinner

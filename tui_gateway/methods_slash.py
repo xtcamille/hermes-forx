@@ -77,7 +77,9 @@ def _format_live_usage_output(sid: str, session: dict, arg: str) -> str:
         pct = int(usage.get("context_percent") or 0)
         mark = "~" if usage.get("context_estimated") else ""
         rows.append(("Current context:", f"{mark}{n('context_used')} / {n('context_max')} ({mark}{pct}%)"))
-    rows += [("Messages:", f"{message_count:,}"), ("Compressions:", n("compressions"))]
+    from agent.prompt_cache_clock import format_cache_window
+    rows += [("Prompt cache:", format_cache_window(usage.get("prompt_cache_until"))),
+             ("Messages:", f"{message_count:,}"), ("Compressions:", n("compressions"))]
     model = usage.get("model") or _metadata_mirror(session).get("model") or getattr(agent, "model", "") or "(unknown)"
     lines = ["Session Token Usage", "────────────────────────────────────────", f"Model: {model}"]
     return "\n".join(lines + [f"{label:<30}{value}" for label, value in rows])

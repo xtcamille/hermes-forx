@@ -1,8 +1,10 @@
 import { compactNumber } from '@hermes/shared'
+import { formatPromptCacheWindow } from '@hermes/shared/format'
 import { useState } from 'react'
 
 import { StableText } from '@/components/chat/stable-text'
 import { useViewedInterval } from '@/hooks/use-viewed-interval'
+import { useI18n } from '@/i18n'
 import type { UsageStats } from '@/types/hermes'
 
 export function formatDuration(elapsedMs: number): string {
@@ -85,4 +87,11 @@ export function LiveDuration({ since }: { since: number | null | undefined }) {
   }
 
   return <StableText>{formatDuration(now - since)}</StableText>
+}
+
+export function CacheWindow({ deadline }: { deadline: number }) {
+  const { t } = useI18n()
+  const [now, setNow] = useState(() => Date.now())
+  useViewedInterval(() => setNow(Date.now()), 1000, deadline * 1000 > now)
+  return <StableText>{formatPromptCacheWindow(deadline, now, t.shell.statusbar.cacheWindow)}</StableText>
 }

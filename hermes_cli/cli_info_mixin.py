@@ -731,6 +731,8 @@ class CLIInfoMixin:
         print(f"  Completion tokens:         {agent.session_completion_tokens:>10,}")
         print(f"  Total tokens:              {agent.session_total_tokens:>10,}")
         print(f"  API calls:                 {calls:>10,}")
+        from agent.prompt_cache_clock import cache_window_until, format_cache_window
+        print(f"  Prompt cache:              {format_cache_window(cache_window_until(agent))}")
         print(f"  Session duration:          {elapsed:>10}")
         print(f"  {'─' * 40}")
         from agent.context_breakdown import context_display_source

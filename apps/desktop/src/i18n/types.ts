@@ -3295,6 +3295,7 @@ export interface Translations {
       toggleApprovalMode: string
       toggleBackendVersion: string
       toggleCacheHitRate: string
+      cacheWindow: { live: string; cold: string; unknown: string }
       toggleCommandCenter: string
       toggleContextUsage: string
       toggleRunningTimer: string
