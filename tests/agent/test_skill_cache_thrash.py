@@ -12,6 +12,24 @@ def _make_skill(parent: Path, name: str) -> None:
     )
 
 
+def test_palette_refreshes_after_external_install_and_uninstall(tmp_path):
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    token = set_hermes_home_override(tmp_path)
+    try:
+        skills = tmp_path / "skills"
+        _make_skill(skills, "first")
+        assert "/first" in get_skill_commands()
+        _make_skill(skills, "second")
+        assert "/second" in get_skill_commands()
+        (skills / "first" / "SKILL.md").unlink()
+        (skills / "first").rmdir()
+        visible = get_skill_commands()
+        assert "/first" not in visible and "/second" in visible
+    finally:
+        reset_hermes_home_override(token)
+
+
 def test_cache_survives_platform_empty_string_none_flapping(tmp_path):
     """When platform flaps between "" and None, both share the same cache slot.
 
@@ -27,7 +45,9 @@ def test_cache_survives_platform_empty_string_none_flapping(tmp_path):
     import os
     import agent.skill_commands as sc_mod
 
-    _make_skill(tmp_path, "test-skill")
+    # The profile home created by the test harness is a sibling, as in a real installation.
+    skills_dir = tmp_path / "skills"
+    _make_skill(skills_dir, "test-skill")
 
     scan_count = 0
     original_scan = scan_skill_commands
@@ -38,7 +58,7 @@ def test_cache_survives_platform_empty_string_none_flapping(tmp_path):
         return original_scan(*args, **kwargs)
 
     with (
-        patch("tools.skills_tool.SKILLS_DIR", tmp_path),
+        patch("tools.skills_tool.SKILLS_DIR", skills_dir),
         patch.object(sc_mod, "_skill_commands_by_key", {}),
         patch("agent.skill_commands.scan_skill_commands", side_effect=counting_scan),
     ):

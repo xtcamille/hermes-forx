@@ -32,7 +32,7 @@ from tools.skill_provenance import is_background_review
 logger = logging.getLogger(__name__)
 
 # Per-session discovery cache: {cache_key: (signature, timestamp, skills_list)}. Signature =
-# per-dir max mtime of the dir and its immediate children (add/remove inside a category does
+# timestamps of each directory and its immediate children (add/remove inside a category does
 # NOT bump the root mtime) + the disabled set (config-only change, no mtime) + platform; the
 # TTL bounds staleness from in-place SKILL.md edits, which no directory signature can see.
 _SKILLS_CACHE: dict = {}
@@ -47,15 +47,16 @@ def _skills_scan_signature(dirs_to_scan, disabled) -> tuple:
     sig = []
     for d in dirs_to_scan:
         try:
-            m = d.stat().st_mtime
+            mtime = d.stat().st_mtime_ns
         except OSError:
             continue
+        children = []
         with suppress(OSError), os.scandir(d) as it:
             for entry in it:
                 with suppress(OSError):
                     if entry.is_dir(follow_symlinks=False):
-                        m = max(m, entry.stat(follow_symlinks=False).st_mtime)
-        sig.append((str(d), m))
+                        children.append((entry.name, entry.stat(follow_symlinks=False).st_mtime_ns))
+        sig.append((str(d), mtime, tuple(sorted(children))))
     return (tuple(sig), frozenset(disabled), platform)
 
 

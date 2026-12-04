@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -14,17 +15,12 @@ from agent.skill_preprocessing import load_skills_config as _load_skills_config,
 
 logger = logging.getLogger(__name__)
 
-# Multi-slot skill-command cache keyed by the full resolved identity
-# (_resolve_skill_commands_platform(), _resolve_skill_commands_home(),
-# _resolve_skill_commands_project()). The previous single-slot memo held ONE
-# (platform, home, project) triple; a Desktop serve process whose identity
-# flaps across requests (profile-home overrides, per-session project roots)
-# missed on every poll and rescanned the whole skills dir ~3x/5s, re-logging
-# the collision warnings each time (#104849). Each distinct identity is
-# scanned once and memoized; reload_skills() clears every slot. Guards
-# publication and the freshness lookup so a reader always sees a consistent
-# (key, map) pair. Scanning stays outside the lock (#14536, #74574).
+# Desktop polls multiple profiles and projects in one process. Keep their command maps
+# separately. Directory changes and explicit reloads invalidate the palette, while a
+# bounded lifetime picks up in-place edits that do not touch a directory timestamp.
 _skill_commands_by_key: Dict[tuple, Dict[str, Dict[str, Any]]] = {}
+_skill_command_stamps: dict[tuple, tuple[tuple, float, tuple]] = {}
+_MAX_COMMAND_SCOPES = 64
 _publish_lock = threading.Lock()
 # ``\w`` keeps Unicode letters (CJK, Cyrillic) so a ``name: 小说拆条`` skill registers ``/小说拆条``
 # instead of slugging to "" and being dropped (#12351); Telegram's ``[a-z0-9_]`` menu limit is
@@ -393,6 +389,31 @@ def _scan_skill_md(skill_md: Path, disabled: set, seen_names: set, commands: Dic
                          "skill_md_path": str(skill_md), "skill_dir": str(skill_md.parent)}
 
 
+def _command_inputs():
+    from agent.skill_utils import read_active_org_id
+    from tools.skills_tool import _get_disabled_skill_names, _skill_search_dirs, _skills_scan_signature
+    projects, roots, _ = _skill_search_dirs()
+    disabled = _get_disabled_skill_names()
+    stamp = (_skills_scan_signature(roots, disabled), tuple(read_active_org_id(root) for root in roots))
+    return projects, roots, disabled, stamp
+
+
+def _command_files(projects, roots):
+    from agent.skill_utils import iter_project_skill_files, iter_skill_index_files
+    for root in roots:
+        yield from (iter_project_skill_files(root) if root in projects else iter_skill_index_files(root, "SKILL.md"))
+
+
+def _command_members(files, disabled):
+    members = []
+    for path in files:
+        try:
+            members.append((path, path.stat().st_size))
+        except FileNotFoundError:
+            continue  # A concurrent uninstall removed this candidate before it could be read.
+    return frozenset(disabled), tuple(members)
+
+
 def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
     """Scan skill dirs and return {"/skill-name": {name, description, skill_md_path, skill_dir}}.
     Builds a local map and publishes once at the end: writing straight into the
@@ -406,36 +427,29 @@ def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
     # (#74574).
     commands: Dict[str, Dict[str, Any]] = {}
     try:
-        from tools.skills_tool import _skills_dir, _get_disabled_skill_names
-        from agent.skill_utils import (
-            get_external_skills_dirs, get_project_skills_dirs, iter_project_skill_files, iter_skill_index_files,
-        )
-        disabled = _get_disabled_skill_names()
+        projects, roots, disabled, stamp = _command_inputs()
         seen_names: set = set()
-        # Precedence: project (through the quarantine chokepoint) > local > external.
-        # Resolve the local dir at call time: import-time SKILLS_DIR is frozen to
-        # the launch home, but a multiplexed profile scope may have changed it.
-        # See #67277.
-        skills_dir = _skills_dir()
-        iters = [iter_project_skill_files(d) for d in get_project_skills_dirs()]
-        local = [skills_dir] if skills_dir.exists() else []
-        iters += [iter_skill_index_files(d, "SKILL.md") for d in local + get_external_skills_dirs()]
-        for _iter in iters:
-            for skill_md in _iter:
-                try:
-                    _scan_skill_md(skill_md, disabled, seen_names, commands)
-                except Exception:
-                    continue
+        files = list(_command_files(projects, roots))
+        members = _command_members(files, disabled)
+        for skill_md in files:
+            try:
+                _scan_skill_md(skill_md, disabled, seen_names, commands)
+            except Exception:
+                continue
     except Exception:
-        pass
+        logger.debug("Skill command scan failed", exc_info=True)
+        return commands
     # Publish the scanned map atomically: a reader must see a consistent
     # (key, map) pair. Only the publish/lookup pair is locked; the scan above
     # (file I/O, deferred imports) stays outside it (#14536, #74574).
     with _publish_lock:
-        # Publishing under the lock keeps the (key, map) pair consistent for any
-        # reader between the lookup and this store (#14536, #74574); the scan above
-        # (file I/O, deferred imports) stays outside it.
+        _skill_commands_by_key.pop(key, None)
         _skill_commands_by_key[key] = commands
+        _skill_command_stamps[key] = stamp, time.monotonic(), members
+        if len(_skill_commands_by_key) > _MAX_COMMAND_SCOPES:
+            oldest = next(iter(_skill_commands_by_key))
+            del _skill_commands_by_key[oldest]
+            _skill_command_stamps.pop(oldest, None)
     return commands
 
 
@@ -450,8 +464,28 @@ def get_skill_commands() -> Dict[str, Dict[str, Any]]:
     key = (_resolve_skill_commands_platform(), _resolve_skill_commands_home(), _resolve_skill_commands_project())
     with _publish_lock:
         cached = _skill_commands_by_key.get(key)
+        published = _skill_command_stamps.get(key)
+        if cached is not None:
+            _skill_commands_by_key[key] = _skill_commands_by_key.pop(key)
     if cached is not None:
-        return cached
+        from tools.skills_tool import _SKILLS_CACHE_TTL_SECONDS
+        if published is None:
+            return cached
+        previous, scanned_at, members = published
+        if time.monotonic() - scanned_at < _SKILLS_CACHE_TTL_SECONDS:
+            projects, roots, disabled, stamp = _command_inputs()
+            if stamp == previous:
+                return cached
+            # A directory timestamp can settle after the first scan on Windows. Confirm
+            # that membership actually changed before re-reading every skill's frontmatter.
+            try:
+                unchanged = members == _command_members(_command_files(projects, roots), disabled)
+            except OSError:
+                unchanged = False
+            with _publish_lock:
+                if unchanged and _skill_commands_by_key.get(key) is cached:
+                    _skill_command_stamps[key] = stamp, scanned_at, members
+                    return cached
     # Scan outside the lock — file I/O and deferred imports; concurrent scans
     # are safe since each builds its own map.
     return scan_skill_commands()
@@ -484,6 +518,7 @@ def reload_skills() -> Dict[str, Any]:
         # Clear the entire multi-slot cache: a skill edit could affect any
         # platform/profile combination, so every cached identity must rescan.
         _skill_commands_by_key.clear()
+        _skill_command_stamps.clear()
     before = command_snapshot(before_commands)
     new_commands = scan_skill_commands()
     result = diff_command_snapshots(before, command_snapshot(new_commands))
