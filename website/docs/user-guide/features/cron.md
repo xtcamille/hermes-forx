@@ -532,7 +532,15 @@ Doctor never mutates jobs or state — it only reports. Pair it with
 `hermes cron incidents` (durable failure records) and `hermes cron runs`
 (attempt ledger) when digging into a flagged job.
 
+## Stop a live run and handle missed schedules
+
+Use **Stop** in the job detail or run `forx cron cancel JOB_ID --reason "report no longer needed"`. The request targets the active execution in the selected profile. A stopped run is recorded as `cancelled`, with its reason. Future occurrences keep their schedule. Removing a job from another session also asks its live run to stop.
+
+For a newly created or edited job, `--catch-up on` runs once after missed slots and `--catch-up off` skips them. The Desktop and Web editors expose the same setting under **Missed runs**. Jobs using the default follow the profile's `cron.catch_up_missed` policy for recurring schedules and the existing grace period for one-shots. Skipped slots appear in execution history.
+
 ## Delivery options
+
+Repeat runs of the same job in a profile reuse its prompt cache key. Each inbox result still has a separate session for opening the report and asking follow-up questions.
 
 When scheduling jobs, you specify where the output goes:
 

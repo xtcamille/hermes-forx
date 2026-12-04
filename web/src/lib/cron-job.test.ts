@@ -44,6 +44,14 @@ describe("splitCronList", () => {
 });
 
 describe("buildCronJobPayload", () => {
+  it("preserves an explicit skip and can restore the inherited catch-up policy", () => {
+    const job = { catch_up: false } as CronJob;
+    const editing = cronJobFormFromJob(job);
+    expect(buildCronJobPayload(editing).catch_up).toBe(false);
+    expect(buildCronJobPayload({ ...editing, catch_up: null }).catch_up).toBeNull();
+    expect(buildCronJobPayload(form())).not.toHaveProperty("catch_up");
+  });
+
   it("normalizes list fields and base URLs", () => {
     const payload = buildCronJobPayload(
       form({

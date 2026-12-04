@@ -1,6 +1,7 @@
 import { defineFieldCopy } from '@/app/settings/field-copy'
 
 import { defineLocale } from './define-locale'
+import { jaCronControl } from './ja_cron_control'
 
 export const ja = defineLocale({
   sessionImport: {
@@ -2094,6 +2095,7 @@ export const ja = defineLocale({
   },
 
   cron: {
+    control: jaCronControl,
     close: 'Cron を閉じる',
     title: 'スケジュール済みジョブ',
     count: count => `${count} 件のジョブ`,

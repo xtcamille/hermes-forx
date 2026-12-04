@@ -21,10 +21,11 @@ from cron.scheduler import get_running_job_ids
 from hermes_time import now as _now
 
 logger = logging.getLogger(__name__)
-_KNOWN_STATUSES = {"claimed", "running", "completed", "failed", "unknown"}
+# ``cancelled``: an operator stopped the run; ``missed``: the scheduler skipped past its slots.
+_KNOWN_STATUSES = {"claimed", "running", "completed", "failed", "unknown", "cancelled", "missed"}
 _KNOWN_SOURCES = {"builtin", "direct", "external"}
 _KNOWN_DELIVERY_OUTCOMES = {"queued", "delivered", "failed", "suppressed", "suppressed_acked", "not_configured"}
-_TERMINAL_STATUSES = {"completed", "failed", "unknown"}
+_TERMINAL_STATUSES = {"completed", "failed", "unknown", "cancelled", "missed"}
 
 
 @dataclass(frozen=True, slots=True)

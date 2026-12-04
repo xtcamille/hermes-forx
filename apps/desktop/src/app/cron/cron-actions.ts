@@ -18,7 +18,7 @@ export interface CronMutationRefreshResult<T> extends CronTriggerRefreshResult {
   value: T | null
 }
 
-function cronRequestScope(profile: string): string {
+export function cronRequestScope(profile: string): string {
   return `${getApiRequestConnection() ?? ''}\u0000${profile}`
 }
 
@@ -89,9 +89,10 @@ export async function mutateAndRefreshCronJobs<T>(
  */
 export async function triggerAndRefreshCronJobs(
   jobId: string,
-  profile: 'all' | string
+  profile: 'all' | string,
+  owner?: string
 ): Promise<CronTriggerRefreshResult> {
-  const { value: _value, ...result } = await mutateAndRefreshCronJobs(profile, () => triggerCronJob(jobId))
+  const { value: _value, ...result } = await mutateAndRefreshCronJobs(profile, () => owner ? triggerCronJob(jobId, owner) : triggerCronJob(jobId))
 
   return result
 }

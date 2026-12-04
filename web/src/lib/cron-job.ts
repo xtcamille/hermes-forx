@@ -1,6 +1,7 @@
 import type { CronJob, CronJobMutation } from "./api";
 
 export interface CronJobFormState {
+  catch_up?: boolean | null;
   name: string;
   prompt: string;
   schedule: string;
@@ -52,6 +53,7 @@ export function buildCronJobPayload(form: CronJobFormState): CronJobMutation {
   const enabledToolsets = form.enabled_toolsets.filter(Boolean);
   return {
     name: form.name.trim(),
+    ...(form.catch_up !== undefined ? { catch_up: form.catch_up } : {}),
     prompt: form.prompt.trim(),
     schedule: form.schedule.trim(),
     deliver: form.deliver.trim() || "local",
@@ -94,6 +96,7 @@ export function cronJobFormFromJob(job: CronJob): CronJobFormState {
   const externalRefs = storedRefs.filter((item) => item.toLowerCase() !== "self");
   return {
     name: asString(job.name),
+    ...(job.catch_up != null ? { catch_up: job.catch_up } : {}),
     prompt: asString(job.prompt),
     schedule:
       asString(job.schedule?.expr) ||
@@ -119,7 +122,7 @@ export function cronJobFormFromJob(job: CronJob): CronJobFormState {
  *  In particular `delivery_failed` (agent run succeeded, output never reached
  *  the target) is amber, not green and not the same red as a run error, and
  *  its detail lives in `last_delivery_error` (last_error is null for it). */
-export type CronLastResultTone = "success" | "warning" | "destructive";
+export type CronLastResultTone = "success" | "warning" | "destructive" | "outline";
 
 export interface CronLastResult {
   status: string;
@@ -129,6 +132,8 @@ export interface CronLastResult {
 }
 
 const CRON_LAST_RESULT_TONE: Record<string, CronLastResultTone> = {
+  cancelled: "outline",
+  missed: "warning",
   ok: "success",
   delivery_failed: "warning",
   blocked_config: "warning",

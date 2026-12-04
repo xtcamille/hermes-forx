@@ -253,6 +253,7 @@ export const en: Translations = {
   },
 
   cron: {
+    control: { stop: "Stop run", stopping: "Cancellation requested", stopped: "Run stopped", alreadyDone: "Run already finished", missed: "Missed runs", choices: ["Use default", "Run once when back", "Skip"] },
     inbox: { title: "Results inbox", empty: "No reports delivered to this inbox.", unread: "Unread", previous: "Previous", next: "Next" },
     loadWhat: "cron jobs",
     // Script-only mode on, Script field empty. `no_agent` is the config key, not a term the

@@ -122,7 +122,7 @@ def _get_cron_job_sync(job_id: str, profile: Optional[str] = None):
     return _found(_call_cron_for_profile(_job_profile(job_id, profile), "get_job", job_id))
 
 
-def _list_cron_job_runs_sync(job_id: str, profile: Optional[str] = None, limit: int = 20):
+def _list_cron_job_runs_sync(job_id: str, profile: Optional[str] = None, limit: int = 20, include_outcomes: bool = False):
     """Run sessions produced by a cron job, newest first.
 
     Runs are ordinary sessions with id ``cron_{job_id}_{timestamp}`` (see
@@ -153,7 +153,18 @@ def _list_cron_job_runs_sync(job_id: str, profile: Optional[str] = None, limit: 
             s["archived"] = bool(s.get("archived"))
             if selected:
                 s["profile"] = selected
-        return {"runs": runs, "limit": limit_n}
+        result = {"runs": runs, "limit": limit_n}
+        if include_outcomes:
+            from cron.executions import list_executions
+            from hermes_cli.web_server_cron import _cron_store_scope
+            _, home = _cron_profile_home(selected)
+            with _cron_store_scope(home):
+                recent = list_executions(job_id=canonical, limit=limit_n)
+            result["outcomes"] = [
+                {key: attempt.get(key) for key in ("id", "status", "error", "finished_at")}
+                for attempt in recent if attempt["status"] in ("cancelled", "missed")
+            ]
+        return result
     finally:
         db.close()
 
@@ -212,6 +223,16 @@ def _trigger_cron_job_sync(job_id: str, profile: Optional[str] = None):
     return {**job, "enabled": False, "state": "completed"}
 
 
+def _cancel_cron_job_sync(job_id: str, profile: Optional[str] = None, execution_id: Optional[str] = None):
+    """Stop the job's live run; ``cancelled: false`` when nothing is in flight. Schedule untouched."""
+    selected = profile or _job_profile(job_id, None)
+    job = _found(_call_cron_for_profile(selected, "resolve_job_ref", job_id))
+    # The reason lands in the run history row, so it names the surface that asked.
+    result = _call_cron_for_profile(selected, "cancel_job_run", job["id"], reason="cancelled on request (Stop)",
+                                    execution_id=execution_id)
+    return {**result, "job_id": job["id"]}
+
+
 def _delete_cron_job_sync(job_id: str, profile: Optional[str] = None):
     selected = _job_profile(job_id, profile)
     try:
@@ -264,8 +285,8 @@ async def get_cron_job(job_id: str, profile: Optional[str] = None):
 
 
 @router.get("/api/cron/jobs/{job_id}/runs")
-async def list_cron_job_runs(job_id: str, profile: Optional[str] = None, limit: int = 20):
-    return await _run_cron_dashboard_io(_list_cron_job_runs_sync, job_id, profile, limit)
+async def list_cron_job_runs(job_id: str, profile: Optional[str] = None, limit: int = 20, include_outcomes: bool = False):
+    return await _run_cron_dashboard_io(_list_cron_job_runs_sync, job_id, profile, limit, include_outcomes)
 
 
 @router.post("/api/cron/jobs")
@@ -307,6 +328,11 @@ async def resume_cron_job(job_id: str, profile: Optional[str] = None):
 @router.post("/api/cron/jobs/{job_id}/trigger")
 async def trigger_cron_job(job_id: str, profile: Optional[str] = None):
     return await _run_cron_dashboard_io(_trigger_cron_job_sync, job_id, profile)
+
+
+@router.post("/api/cron/jobs/{job_id}/cancel")
+async def cancel_cron_job(job_id: str, profile: Optional[str] = None, execution_id: Optional[str] = None):
+    return await _run_cron_dashboard_io(_cancel_cron_job_sync, job_id, profile, execution_id)
 
 
 @router.delete("/api/cron/jobs/{job_id}")

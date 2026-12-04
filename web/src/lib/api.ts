@@ -668,6 +668,13 @@ export const api = {
     }),
 
   // Cron jobs
+  cancelCronJob: (id: string, profile: string, executionId?: string) => {
+    const query = new URLSearchParams({ profile });
+    if (executionId) query.set("execution_id", executionId);
+    return fetchJSON<{ cancelled: boolean; execution_id: string | null }>(
+      `/api/cron/jobs/${encodeURIComponent(id)}/cancel?${query}`, { method: "POST" },
+    );
+  },
   getCronInbox: (profile: string, offset: number) =>
     fetchJSON<import("@hermes/shared").CronInboxPage>(
       appendProfileParam(`/api/cron/inbox?limit=20&offset=${offset}`, profile),
@@ -2340,6 +2347,7 @@ export interface CronJobRepeat {
 }
 
 export interface CronJobMutation {
+  catch_up?: boolean | null;
   name?: string;
   prompt?: string;
   schedule?: string;
@@ -2356,6 +2364,8 @@ export interface CronJobMutation {
 }
 
 export interface CronJob {
+  catch_up?: boolean | null;
+  live_execution?: { id: string; status: string } | null;
   id: string;
   profile?: string | null;
   profile_name?: string | null;

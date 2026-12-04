@@ -1,6 +1,7 @@
 import { FIELD_DESCRIPTIONS, FIELD_LABELS } from '@/app/settings/constants'
 
 import type { Translations } from './types'
+import { enCronControl } from './en_cron_control'
 
 export const en: Translations = {
   connectors: {
@@ -2691,6 +2692,7 @@ export const en: Translations = {
   },
 
   cron: {
+    control: enCronControl,
     inbox: { title: 'Results inbox', empty: 'No reports delivered to this inbox.', unread: 'Unread', previous: 'Previous', next: 'Next' },
     close: 'Close cron',
     title: 'Scheduled jobs',

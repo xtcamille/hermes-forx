@@ -55,3 +55,5 @@ export function nextRunOverdueMs(
 
   return overdue > NEXT_RUN_OVERDUE_GRACE_MS ? overdue : null
 }
+export const truncateText = (value: string, max = 80): string =>
+  value.length > max ? `${value.slice(0, max)}…` : value

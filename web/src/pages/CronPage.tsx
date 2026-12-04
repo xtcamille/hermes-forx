@@ -390,6 +390,16 @@ function CronJobFormFields({
       </div>
 
       <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-catch-up`}>{(t.cron.control ?? en.cron.control!).missed}</Label>
+        <Select id={`${idPrefix}-catch-up`} value={form.catch_up == null ? "default" : form.catch_up ? "on" : "off"}
+          onValueChange={(v) => update("catch_up", v === "default" ? null : v === "on")}>
+          {["default", "on", "off"].map((key, i) => (
+            <SelectOption key={key} value={key}>{(t.cron.control ?? en.cron.control!).choices[i]}</SelectOption>
+          ))}
+        </Select>
+      </div>
+
+      <div className="grid gap-2">
         <Label htmlFor={`${idPrefix}-prompt`}>{t.cron.prompt}</Label>
         <textarea
           id={`${idPrefix}-prompt`}
@@ -634,8 +644,7 @@ export default function CronPage() {
 
     const generation = ++jobsRequestGenerationRef.current;
 
-    api
-      .getCronJobs(profile)
+    return api.getCronJobs(profile)
       .then((nextJobs) => {
         if (
           jobsRequestGenerationRef.current === generation &&
@@ -690,6 +699,23 @@ export default function CronPage() {
       jobsRequestGenerationRef.current += 1;
     };
   }, [loadJobs, selectedProfile]);
+
+  const hasActiveRun = triggeringJobKeys.size > 0 || jobs.some((job) => job.live_execution);
+  useEffect(() => {
+    if (view !== "jobs") return;
+    let disposed = false;
+    let timer: number;
+    const refresh = async () => {
+      if (!document.hidden) await loadJobs(selectedProfile);
+      if (!disposed) timer = window.setTimeout(refresh, interval);
+    };
+    const interval = hasActiveRun ? 1500 : 15000;
+    timer = window.setTimeout(refresh, interval);
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
+  }, [hasActiveRun, loadJobs, selectedProfile, view]);
 
   // Load resources from the profile the create/edit form actually targets.
   // Pass "default" explicitly so the global dashboard profile switch cannot
@@ -818,7 +844,10 @@ export default function CronPage() {
         !result.started
       ) return;
 
-      showToast(`${label} ✓`, "success");
+      const outcome = result.value?.last_status === "cancelled"
+        ? (t.cron.control ?? en.cron.control!).stopped
+        : `${label} ✓`;
+      showToast(outcome, "success");
       loadJobs(viewProfile);
     } catch (e) {
       if (
@@ -826,6 +855,23 @@ export default function CronPage() {
         selectedProfileRef.current === viewProfile
       ) {
         showToast(`${t.status.error}: ${errorMessage(e)}`, "error");
+      }
+    }
+  };
+
+  const handleStop = async (job: CronJob) => {
+    const execution = job.live_execution;
+    if (!execution) return;
+    const copy = t.cron.control ?? en.cron.control!;
+    try {
+      const result = await api.cancelCronJob(job.id, getJobProfile(job), execution.id);
+      if (selectedProfileRef.current === selectedProfile && jobsActiveRef.current) {
+        showToast(result.cancelled ? copy.stopping : copy.alreadyDone, "success");
+        void loadJobs(selectedProfile);
+      }
+    } catch (error) {
+      if (selectedProfileRef.current === selectedProfile && jobsActiveRef.current) {
+        showToast(errorMessage(error), "error");
       }
     }
   };
@@ -1229,6 +1275,11 @@ export default function CronPage() {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  {(job.live_execution || triggeringJobKeys.has(jobKey)) && (
+                    <Button ghost size="sm" disabled={!job.live_execution} onClick={() => void handleStop(job)}>
+                      {(t.cron.control ?? en.cron.control!).stop}
+                    </Button>
+                  )}
                   <Button
                     ghost
                     size="icon"

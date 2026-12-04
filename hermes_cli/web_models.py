@@ -328,6 +328,7 @@ class SessionPrune(BaseModel):
     dry_run: bool = False
 
 class CronJobCreate(BaseModel):
+    catch_up: Optional[StrictBool] = None
     paused: StrictBool = False
     paused_reason: Optional[str] = None
     prompt: str = ""

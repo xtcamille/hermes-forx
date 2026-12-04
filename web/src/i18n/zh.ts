@@ -222,6 +222,7 @@ export const zh: Translations = {
   },
 
   cron: {
+    control: { stop: "停止本次运行", stopping: "已请求停止", stopped: "本次运行已停止", alreadyDone: "本次运行已结束", missed: "错过的运行", choices: ["使用默认策略", "恢复后补跑一次", "跳过"] },
     inbox: { title: "任务结果收件箱", empty: "还没有投递到收件箱的报告。", unread: "未读", previous: "上一页", next: "下一页" },
     confirmDeleteMessage: "将从此计划移除该任务，此操作无法撤销。",
     confirmDeleteTitle: "删除定时任务？",

@@ -2272,6 +2272,7 @@ export interface Translations {
   }
 
   cron: {
+    control: import('./types_cron_control').CronControlCopy
     inbox: { title: string; empty: string; unread: string; previous: string; next: string }
     close: string
     title: string

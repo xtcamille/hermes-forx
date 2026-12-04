@@ -2,6 +2,7 @@ import type { CronInboxPage } from '@hermes/shared'
 
 import type {
   AutomationBlueprint,
+  CronCancelResult,
   CronDeliveryTarget,
   CronJob,
   CronJobCreatePayload,
@@ -51,6 +52,21 @@ export async function getCronJobRuns(jobId: string, limit = 20): Promise<Session
   return runs ?? []
 }
 
+export interface CronRunOutcome {
+  id: string
+  status: 'cancelled' | 'missed'
+  error?: string | null
+  finished_at?: string | null
+}
+
+export function getCronJobRunHistory(jobId: string, profile?: string) {
+  const query = new URLSearchParams({ limit: '20', include_outcomes: 'true' })
+  if (profile) query.set('profile', profile)
+  return hermesApi<{ runs: SessionInfo[]; outcomes?: CronRunOutcome[] }>({
+    ...profileScoped(profile), ...connectionScoped(), path: `/api/cron/jobs/${encodeURIComponent(jobId)}/runs?${query}`
+  })
+}
+
 export function getCronInbox(profile: string, offset: number): Promise<CronInboxPage> {
   return hermesApi({
     ...profileScoped(profile),
@@ -91,49 +107,63 @@ export function createCronJob(body: CronJobCreatePayload): Promise<CronJob> {
   })
 }
 
-export function updateCronJob(jobId: string, updates: CronJobUpdates): Promise<CronJob> {
+export function updateCronJob(jobId: string, updates: CronJobUpdates, profile?: string): Promise<CronJob> {
   return hermesApi<CronJob>({
-    ...profileScoped(),
+    ...profileScoped(profile),
     ...connectionScoped(),
-    path: `/api/cron/jobs/${encodeURIComponent(jobId)}`,
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
     method: 'PUT',
     body: { updates }
   })
 }
 
-export function pauseCronJob(jobId: string): Promise<CronJob> {
+export function pauseCronJob(jobId: string, profile?: string): Promise<CronJob> {
   return hermesApi<CronJob>({
-    ...profileScoped(),
+    ...profileScoped(profile),
     ...connectionScoped(),
-    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/pause`,
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/pause${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
     method: 'POST'
   })
 }
 
-export function resumeCronJob(jobId: string): Promise<CronJob> {
+export function resumeCronJob(jobId: string, profile?: string): Promise<CronJob> {
   return hermesApi<CronJob>({
-    ...profileScoped(),
+    ...profileScoped(profile),
     ...connectionScoped(),
-    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/resume`,
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/resume${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
     method: 'POST'
   })
 }
 
-export function triggerCronJob(jobId: string): Promise<CronJob> {
+export function triggerCronJob(jobId: string, profile?: string): Promise<CronJob> {
   return hermesApi<CronJob>({
-    ...profileScoped(),
+    ...profileScoped(profile),
     ...connectionScoped(),
-    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/trigger`,
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/trigger${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
     method: 'POST',
     timeoutMs: CRON_TRIGGER_REQUEST_TIMEOUT_MS
   })
 }
 
-export function deleteCronJob(jobId: string): Promise<{ ok: boolean }> {
-  return hermesApi<{ ok: boolean }>({
-    ...profileScoped(),
+// Asks the job's live run to stop; the run books a 'cancelled' attempt at its next cancel
+// check (a second or two), so callers poll the job list for the ledger to settle.
+export function cancelCronJobRun(jobId: string, profile?: string, executionId?: string): Promise<CronCancelResult> {
+  const query = new URLSearchParams()
+  if (profile) query.set('profile', profile)
+  if (executionId) query.set('execution_id', executionId)
+  return hermesApi<CronCancelResult>({
+    ...profileScoped(profile),
     ...connectionScoped(),
-    path: `/api/cron/jobs/${encodeURIComponent(jobId)}`,
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}/cancel${query.size ? `?${query}` : ''}`,
+    method: 'POST'
+  })
+}
+
+export function deleteCronJob(jobId: string, profile?: string): Promise<{ ok: boolean }> {
+  return hermesApi<{ ok: boolean }>({
+    ...profileScoped(profile),
+    ...connectionScoped(),
+    path: `/api/cron/jobs/${encodeURIComponent(jobId)}${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`,
     method: 'DELETE'
   })
 }

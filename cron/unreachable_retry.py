@@ -113,7 +113,7 @@ def plan_retry(job: Dict[str, Any]) -> bool:
         clear_state(job)
         return False
     retry_at = retry_dt.isoformat()
-    job[STATE_KEY] = {"attempt": attempt + 1}
+    job[STATE_KEY] = {"attempt": attempt + 1, "at": retry_at}
     job["next_run_at"] = retry_at
     if job.get("state") != "paused":
         job["state"] = "scheduled"

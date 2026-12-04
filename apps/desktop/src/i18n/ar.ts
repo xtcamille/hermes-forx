@@ -1,4 +1,5 @@
 import { defineLocale } from './define-locale'
+import { arCronControl } from './ar_cron_control'
 
 export const ar = defineLocale({
   sessionImport: {
@@ -1790,6 +1791,7 @@ export const ar = defineLocale({
   },
 
   cron: {
+    control: arCronControl,
     close: 'إغلاق',
     search: 'بحث',
     loading: 'جار التحميل...',

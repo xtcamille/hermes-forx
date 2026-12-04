@@ -37,7 +37,8 @@ import {
   deleteCronJob,
   getAutomationBlueprints,
   getCronDeliveryTargets,
-  getCronJobRuns,
+  getCronJobRunHistory,
+  type CronRunOutcome,
   instantiateAutomationBlueprint,
   pauseCronJob,
   resumeCronJob,
@@ -46,6 +47,9 @@ import {
 } from '@/hermes'
 import { type Translations, useI18n } from '@/i18n'
 import { CronInbox } from './inbox'
+import { catchUpChoice, catchUpValue, jobControlKey, jobLastCancelReason, jobRunLive } from './run-control'
+import { LastCancelledNote, RunStopAction } from './run-stop-action'
+import { useCronRunStop } from './use-cron-run-stop'
 import { AlertTriangle } from '@/lib/icons'
 import { requestModelOptions } from '@/lib/model-options'
 import { asText } from '@/lib/text'
@@ -75,6 +79,7 @@ import {
 import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
 
 import { BlueprintSlotControl, blueprintSlotHelp, cleanBlueprintFieldError, initialBlueprintValues } from './blueprints'
+import { CatchUpField } from './catch-up-field'
 import { mutateAndRefreshCronJobs, refreshCronJobs, triggerAndRefreshCronJobs } from './cron-actions'
 import {
   cronEditorUpdates,
@@ -86,7 +91,7 @@ import {
   toggleCronDeliveryTarget,
   validateCronEditor
 } from './cron-job-model'
-import { jobState, jobTitle, nextRunOverdueMs, STATE_DOT } from './job-state'
+import { jobState, jobTitle, nextRunOverdueMs, STATE_DOT, truncateText as truncate } from './job-state'
 
 const DEFAULT_DELIVER = 'local'
 
@@ -122,7 +127,6 @@ const STATE_TONE: Record<string, PanelPillTone> = {
   completed: 'muted'
 }
 
-const truncate = (value: string, max = 80): string => (value.length > max ? `${value.slice(0, max)}…` : value)
 
 function jobName(job: CronJob): string {
   return asText(job.name).trim()
@@ -295,7 +299,7 @@ function matchesQuery(job: CronJob, q: string): boolean {
 
 interface CronViewProps extends React.ComponentProps<'section'> {
   onClose: () => void
-  onOpenSession?: (sessionId: string) => void
+  onOpenSession?: (sessionId: string, row?: SessionInfo) => void
   setStatusbarItemGroup?: SetStatusbarItemGroup
 }
 
@@ -310,6 +314,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
   const [query, setQuery] = useState('')
   const [busyJobTokens, setBusyJobTokens] = useState<ReadonlyMap<string, symbol>>(() => new Map())
   const [triggeringJobKeys, setTriggeringJobKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [triggerStarts, setTriggerStarts] = useState<ReadonlyMap<string, number>>(() => new Map())
   const triggerControllerRef = useRef<CronTriggerController | null>(null)
 
   // eslint-disable-next-line no-restricted-syntax -- controller mount identity, not an atom mirror
@@ -319,6 +324,13 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
         return
       }
 
+      const startedAt = Date.now()
+      setTriggerStarts(current => {
+        const next = new Map(current)
+        if (running) next.set(key, startedAt)
+        else next.delete(key)
+        return next
+      })
       setTriggeringJobKeys(current => {
         const next = new Set(current)
 
@@ -391,12 +403,12 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
     const match = jobs.find(job => job.id === focusJobId || jobName(job) === focusJobId)
 
     if (match) {
-      setSelectedJobId(match.id)
+      setSelectedJobId(jobControlKey(match, profile))
       pendingScrollRef.current = match.id
     }
 
     setCronFocusJobId(null)
-  }, [focusJobId, jobs])
+  }, [focusJobId, jobs, profile])
 
   const visibleJobs = useMemo(
     () => jobs.filter(job => matchesQuery(job, query.trim())).sort((a, b) => jobTitle(a).localeCompare(jobTitle(b))),
@@ -421,8 +433,8 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
   // Detail always reflects a concrete job: the explicitly selected one, else the
   // first visible row, so the right pane is never empty while jobs exist.
   const selectedJob = useMemo(
-    () => visibleJobs.find(job => job.id === selectedJobId) ?? visibleJobs[0] ?? null,
-    [visibleJobs, selectedJobId]
+    () => visibleJobs.find(job => jobControlKey(job, profile) === selectedJobId) ?? visibleJobs[0] ?? null,
+    [visibleJobs, selectedJobId, profile]
   )
 
   // Scroll a sidebar-opened job into view once its list row is mounted.
@@ -441,6 +453,11 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
   }, [selectedJob])
 
   const totalCount = jobs.length
+  const selectedJobKey = selectedJob ? jobControlKey(selectedJob, profile) : ''
+
+  const selectedRunLive = selectedJob ? jobRunLive(selectedJob, triggerStarts.get(selectedJobKey)) : false
+
+  const runStop = useCronRunStop({ c, jobs, profile, watch: selectedRunLive })
 
   function beginJobBusy(jobId: string): symbol {
     const token = Symbol(jobId)
@@ -471,7 +488,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
       const isPaused = jobState(job) === 'paused'
 
       const { refreshError, stale } = await mutateAndRefreshCronJobs(profile, () =>
-        isPaused ? resumeCronJob(job.id) : pauseCronJob(job.id)
+        isPaused ? resumeCronJob(job.id, job.profile ?? undefined) : pauseCronJob(job.id, job.profile ?? undefined)
       )
 
       if (stale) {
@@ -496,7 +513,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
 
   async function handleTrigger(job: CronJob) {
     const viewProfile = profile
-    const key = `${viewProfile}:${job.id}`
+    const key = jobControlKey(job, viewProfile)
     const controller = triggerControllerRef.current
 
     if (!controller) {
@@ -506,7 +523,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
     try {
       const run = await controller.run(
         key,
-        () => triggerAndRefreshCronJobs(job.id, viewProfile),
+        () => triggerAndRefreshCronJobs(job.id, viewProfile, job.profile ?? job.profile_name ?? undefined),
         () => notify({ kind: 'info', title: c.triggerNow, message: truncate(jobTitle(job), 60) })
       )
 
@@ -519,7 +536,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
         return
       }
 
-      const { refreshError, stale } = run.value
+      const { jobs: refreshed, refreshError, stale } = run.value
 
       if (stale) {
         return
@@ -527,6 +544,13 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
 
       if (refreshError) {
         notifyError(refreshError, c.failedLoad)
+      }
+
+      // A run stopped mid-flight already got its "cancelled" toast from the Stop flow.
+      const outcome = refreshed?.find(candidate => candidate.id === job.id)
+
+      if (outcome && jobLastCancelReason(outcome) !== null) {
+        return
       }
 
       notify({ kind: 'success', title: c.triggered, message: truncate(jobTitle(job), 60) })
@@ -543,7 +567,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
       return
     }
 
-    const { refreshError, stale } = await mutateAndRefreshCronJobs(profile, () => deleteCronJob(pendingDelete.id))
+    const { refreshError, stale } = await mutateAndRefreshCronJobs(profile, () => deleteCronJob(pendingDelete.id, pendingDelete.profile ?? undefined))
 
     if (stale) {
       return
@@ -568,6 +592,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
           schedule: values.schedule,
           name: values.name || undefined,
           deliver: values.deliver || DEFAULT_DELIVER,
+          ...(typeof values.catchUp === 'boolean' ? { catch_up: values.catchUp } : {}),
           ...(values.model.trim() ? { model: values.model.trim(), provider: values.provider.trim() || undefined } : {})
         })
       )
@@ -589,7 +614,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
         refreshError,
         stale
       } = await mutateAndRefreshCronJobs(profile, () =>
-        updateCronJob(editor.job.id, cronEditorUpdates(values, { scriptOnlyJob }))
+        updateCronJob(editor.job.id, cronEditorUpdates(values, { scriptOnlyJob }), editor.job.profile ?? undefined)
       )
 
       if (stale || !updated) {
@@ -667,15 +692,15 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
           >
             {visibleJobs.map(job => (
               <CronJobListRow
-                active={selectedJob?.id === job.id}
+                active={selectedJob === job}
                 job={job}
-                key={job.id}
+                key={jobControlKey(job, profile)}
                 menuItems={[
                   { icon: 'edit', label: c.edit, onSelect: () => setEditor({ mode: 'edit', job }) },
                   { icon: 'trash', label: t.common.delete, onSelect: () => setPendingDelete(job), tone: 'danger' }
                 ]}
                 menuLabel={c.manage}
-                onSelect={() => setSelectedJobId(job.id)}
+                onSelect={() => setSelectedJobId(jobControlKey(job, profile))}
               />
             ))}
             {visibleJobs.length === 0 && (
@@ -703,13 +728,17 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
 
           {selectedJob ? (
             <CronJobDetail
-              busy={busyJobTokens.has(selectedJob.id) || triggeringJobKeys.has(`${profile}:${selectedJob.id}`)}
+              key={selectedJobKey}
+              busy={busyJobTokens.has(selectedJob.id) || triggeringJobKeys.has(selectedJobKey)}
               c={c}
               job={selectedJob}
               onEdit={() => setEditor({ mode: 'edit', job: selectedJob })}
               onOpenSession={onOpenSession}
               onPauseResume={() => void handlePauseResume(selectedJob)}
               onTrigger={() => void handleTrigger(selectedJob)}
+              onStop={() => void runStop.stop(selectedJob)}
+              runLive={selectedRunLive}
+              stopping={runStop.stoppingJobKeys.has(selectedJobKey)}
             />
           ) : query.trim() ? (
             // A search with no selected job: search-flavored copy is right.
@@ -784,18 +813,21 @@ function CronJobListRow({
 }
 
 interface CronJobDetailProps {
+  onStop: () => void
+  runLive: boolean
+  stopping: boolean
   busy: boolean
   c: Translations['cron']
   job: CronJob
   onEdit: () => void
-  onOpenSession?: (sessionId: string) => void
+  onOpenSession?: (sessionId: string, row?: SessionInfo) => void
   onPauseResume: () => void
   onTrigger: () => void
 }
 
-function CronJobDetail({ busy, c, job, onEdit, onOpenSession, onPauseResume, onTrigger }: CronJobDetailProps) {
-  const state = jobState(job)
-  const isPaused = state === 'paused'
+function CronJobDetail({ busy, c, job, onEdit, onOpenSession, onPauseResume, onStop, onTrigger, runLive, stopping }: CronJobDetailProps) {
+  const state = runLive ? 'running' : jobState(job)
+  const isPaused = jobState(job) === 'paused'
   const deliver = jobDeliver(job)
   const prompt = jobPrompt(job)
   const modelOverride = jobModel(job)
@@ -809,6 +841,7 @@ function CronJobDetail({ busy, c, job, onEdit, onOpenSession, onPauseResume, onT
             <PanelPill tone={STATE_TONE[state] ?? 'muted'}>{c.states[state] ?? state}</PanelPill>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
+            <RunStopAction c={c} onStop={onStop} runLive={runLive} stopping={stopping} />
             <PanelAction disabled={busy} icon={isPaused ? 'play' : 'debug-pause'} onClick={onPauseResume}>
               {isPaused ? c.resumeTitle : c.pauseTitle}
             </PanelAction>
@@ -830,6 +863,8 @@ function CronJobDetail({ busy, c, job, onEdit, onOpenSession, onPauseResume, onT
             ...(modelOverride ? [{ label: c.modelLabel, value: modelOverride }] : [])
           ]}
         />
+
+        <LastCancelledNote c={c} reason={runLive ? null : jobLastCancelReason(job)} />
 
         {job.last_error ? (
           <div className="space-y-1.5 rounded bg-destructive/10 p-2 text-[0.7rem] text-destructive">
@@ -858,7 +893,7 @@ function CronJobDetail({ busy, c, job, onEdit, onOpenSession, onPauseResume, onT
         </section>
       ) : null}
 
-      <CronJobRuns c={c} jobId={job.id} onOpenSession={onOpenSession} />
+      <CronJobRuns c={c} jobId={job.id} profile={typeof job.profile === 'string' ? job.profile : undefined} onOpenSession={onOpenSession} />
     </PanelDetail>
   )
 }
@@ -883,13 +918,16 @@ const RUNS_BACKSTOP_INTERVAL_MS = 60_000
 function CronJobRuns({
   c,
   jobId,
+  profile,
   onOpenSession
 }: {
   c: Translations['cron']
   jobId: string
-  onOpenSession?: (sessionId: string) => void
+  profile?: string
+  onOpenSession?: (sessionId: string, row?: SessionInfo) => void
 }) {
   const [runs, setRuns] = useState<null | SessionInfo[]>(null)
+  const [outcomes, setOutcomes] = useState<CronRunOutcome[]>([])
   const changeEventsAvailable = useStore($changeEventsAvailable)
   const cronChangeTick = useStore($cronChangeTick)
 
@@ -897,10 +935,11 @@ function CronJobRuns({
     let cancelled = false
 
     const load = () =>
-      getCronJobRuns(jobId)
+      getCronJobRunHistory(jobId, profile)
         .then(result => {
           if (!cancelled) {
-            setRuns(result)
+            setRuns(result.runs)
+            setOutcomes(result.outcomes ?? [])
           }
         })
         .catch(() => {
@@ -934,7 +973,7 @@ function CronJobRuns({
       document.removeEventListener('visibilitychange', onVisible)
     }
     // cronChangeTick: a fired run moves jobs.json bookkeeping → reload now.
-  }, [changeEventsAvailable, cronChangeTick, jobId])
+  }, [changeEventsAvailable, cronChangeTick, jobId, profile])
 
   return (
     <div>
@@ -942,11 +981,16 @@ function CronJobRuns({
         {c.runHistory}
         {runs && runs.length > 0 ? ` · ${runs.length}` : ''}
       </PanelSectionLabel>
+      {outcomes.map(outcome => (
+        <p key={outcome.id} className="py-1 text-xs text-muted-foreground">
+          {outcome.finished_at && new Date(outcome.finished_at).toLocaleString()} · {outcome.status} · {outcome.error}
+        </p>
+      ))}
       {runs === null ? (
         <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground">
           <Codicon name="loading" size="0.75rem" spinning />
         </div>
-      ) : runs.length === 0 ? (
+      ) : runs.length === 0 && outcomes.length === 0 ? (
         <div className="py-1 text-xs text-muted-foreground">{c.noRuns}</div>
       ) : (
         <div className="flex flex-col gap-px">
@@ -954,7 +998,7 @@ function CronJobRuns({
             <button
               className="row-hover flex items-center justify-between gap-3 rounded-md px-2 py-1 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               key={run.id}
-              onClick={() => onOpenSession?.(run.id)}
+              onClick={() => onOpenSession?.(run.id, run)}
               type="button"
             >
               <span className="truncate text-foreground/85">{run.title?.trim() || run.preview?.trim() || run.id}</span>
@@ -1057,6 +1101,7 @@ function CronEditorDialog({
   // Per-job model override encoded as an opaque provider/model pair.
   // MODEL_DEFAULT_VALUE = follow the global default.
   const [modelChoice, setModelChoice] = useState(MODEL_DEFAULT_VALUE)
+  const [catchUp, setCatchUp] = useState(catchUpChoice(null))
   // Blueprint fills typed slots (time/enum/weekdays/text) instead of the raw
   // cron fields; the backend renders the prompt + schedule from them.
   const [slotValues, setSlotValues] = useState<Record<string, string>>({})
@@ -1113,6 +1158,7 @@ function CronEditorDialog({
     setModelChoice(
       initial && jobModel(initial) ? cronModelChoiceValue(jobProvider(initial), jobModel(initial)) : MODEL_DEFAULT_VALUE
     )
+    setCatchUp(catchUpChoice(initial?.catch_up))
     setSlotValues({})
     setTemplateChoice(editor.mode === 'create' ? (editor.blueprintKey ?? CUSTOM_TEMPLATE) : CUSTOM_TEMPLATE)
     setError(null)
@@ -1187,6 +1233,7 @@ function CronEditorDialog({
 
     try {
       await onSave({
+        catchUp: catchUp === catchUpChoice(initial?.catch_up) ? undefined : catchUpValue(catchUp),
         deliver,
         model: override?.model ?? '',
         name: name.trim(),
@@ -1383,6 +1430,8 @@ function CronEditorDialog({
               </Field>
             )}
 
+            <CatchUpField c={c} onChange={setCatchUp} value={catchUp} />
+
             {schedulePreset === 'custom' ? (
               <Field htmlFor="cron-schedule" label={c.customScheduleLabel}>
                 <Input
@@ -1433,6 +1482,8 @@ type EditorState =
   | { blueprintKey?: string; mode: 'create' }
 
 interface EditorValues {
+  /** Missed-run policy; undefined = unchanged (not sent). */
+  catchUp?: boolean | null
   deliver: string
   /** Per-job model override ('' = follow the global default). */
   model: string

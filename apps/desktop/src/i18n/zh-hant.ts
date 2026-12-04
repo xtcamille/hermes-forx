@@ -1,6 +1,7 @@
 import { defineFieldCopy } from '@/app/settings/field-copy'
 
 import { defineLocale } from './define-locale'
+import { zhHantCronControl } from './zh-hant_cron_control'
 
 export const zhHant = defineLocale({
   sessionImport: {
@@ -2181,6 +2182,7 @@ export const zhHant = defineLocale({
   },
 
   cron: {
+    control: zhHantCronControl,
     close: '關閉排程',
     title: '排程工作',
     count: count => `${count} 個工作`,

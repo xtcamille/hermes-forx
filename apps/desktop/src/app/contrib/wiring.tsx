@@ -1439,7 +1439,10 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         <Suspense fallback={null}>
           <CronView
             onClose={closeOverlayToPreviousRoute}
-            onOpenSession={sessionId => openSession(sessionId, navigate)}
+            onOpenSession={(sessionId, row) => openSession(sessionId, navigate, 'in-place', {
+              workspaceMode: 'sessions',
+              ownerRoute: row ? sessionOwnerRouteFromRow({ ...row, connection_id: row.connection_id ?? activeConnectionId ?? undefined }) : undefined
+            })}
           />
         </Suspense>
       )}
