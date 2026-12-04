@@ -920,6 +920,8 @@ holds across gateway crashes, restarts, and updates:
 
 ## Storage Locations
 
+For an older search index, run `forx sessions optimize-storage`. The foreground command reports progress while it rebuilds the index, releases the old tables, and compacts the file. It uses short, paced chunks when another process holds the database, and skips final compaction while it is in use. An interrupted rebuild resumes from its committed checkpoints.
+
 | What | Path | Description |
 |------|------|-------------|
 | SQLite database | `~/.hermes/state.db` | All session metadata + messages with FTS5 |
