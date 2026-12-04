@@ -11,12 +11,30 @@ walk and is hashed to ``gwk_<sha256[:24]>`` (it embeds platform/chat/user identi
 
 import hashlib
 import logging
+from contextvars import ContextVar
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
 _MEMO_ATTR = "_prompt_cache_scope_memo"
 _DECLARED_SCOPE_PREFIX = "gwk_"
+_cron_fire: ContextVar[Optional[tuple[str, str]]] = ContextVar("cron_prompt_cache_fire", default=None)
+
+
+def bind_cron_cache_scope(session_id: str, job_id: str):
+    """Bind only this scheduler execution. The session ID still owns its own transcript."""
+    from hermes_constants import hermes_home_key
+    identity = f"{hermes_home_key()}\0{job_id}".encode("utf-8")
+    return _cron_fire.set((session_id, "cronjob_" + hashlib.sha256(identity).hexdigest()[:24]))
+
+
+def reset_cron_cache_scope(token) -> None:
+    _cron_fire.reset(token)
+
+
+def cron_cache_scope_for(session_id: str) -> Optional[str]:
+    fire = _cron_fire.get()
+    return fire[1] if fire is not None and fire[0] == session_id else None
 
 
 def _lineage_root(session_id: str, session_db: Any) -> Optional[str]:
@@ -150,12 +168,14 @@ def resolve_prompt_cache_scope(agent: Any) -> str:
     sid = str(getattr(agent, "session_id", None) or "")
     if not sid:
         return ""
+    if cron_scope := cron_cache_scope_for(sid):
+        return cron_scope
     db = getattr(agent, "_session_db", None)
     # DB presence is part of the key: an agent that gains a DB handle later must re-resolve.
     key = (sid, db is not None)
     memo = getattr(agent, _MEMO_ATTR, None)
     if isinstance(memo, tuple) and len(memo) == 2 and memo[0] == key:
-        return memo[1]
+        return cron_cache_scope_for(memo[1]) or memo[1]
     root = declared_conversation_scope(agent) or _lineage_root(sid, db)
     scope = root or sid
     # Memoize on success, with no DB, or when the agent never persists a row. A failed/empty
@@ -166,7 +186,9 @@ def resolve_prompt_cache_scope(agent: Any) -> str:
             setattr(agent, _MEMO_ATTR, (key, scope))
         except Exception:
             pass  # frozen/slotted doubles: resolution works, just unmemoized
-    return scope
+    # A legacy compression rotation can change sid during the fire. Keep only the
+    # physical root in the memo so opening that transcript later stays independent.
+    return cron_cache_scope_for(scope) or scope
 
 
 def declared_conversation_scope_safe(agent: Any) -> Optional[str]:

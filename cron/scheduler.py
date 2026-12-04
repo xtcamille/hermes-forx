@@ -2137,9 +2137,12 @@ class _CronRunScope:
             record_session_cwd(self.task_id, self.workdir)
         self._cron_session_var = _VAR_MAP["HERMES_CRON_SESSION"]
         self._cron_session_token = None
+        self._cache_scope_token = None
         self._non_dispatcher_token = None
 
-    def enter(self) -> None:
+    def enter(self, session_id: str, job_id: str) -> None:
+        from agent.prompt_cache_scope import bind_cron_cache_scope
+        self._cache_scope_token = bind_cron_cache_scope(session_id, job_id)
         # Scope cron approval policy; exit() RESETS via token (pinning "" would suppress the legacy
         # os.environ fallback used by standalone entrypoints/tests).
         self._cron_session_token = self._cron_session_var.set("1")
@@ -2155,6 +2158,9 @@ class _CronRunScope:
 
         clear_session_cwd(self.task_id)
         clear_session_vars(self._ctx_tokens)  # also clears _SESSION_CWD
+        if self._cache_scope_token is not None:
+            from agent.prompt_cache_scope import reset_cron_cache_scope
+            reset_cron_cache_scope(self._cache_scope_token)
         if self._cron_session_token is not None:
             self._cron_session_var.reset(self._cron_session_token)
         if self._non_dispatcher_token is not None:
@@ -2341,7 +2347,7 @@ def run_job(
     _worker_state: dict = {}
     scope = _CronRunScope(job, job_id, execution_id)
     try:
-        scope.enter()
+        scope.enter(_cron_session_id, job_id)
         if scope.workdir:
             logger.info("Job '%s': using task-scoped workdir %s", job_id, scope.workdir)
         _reload_dotenv_and_publish_delivery_target(job)

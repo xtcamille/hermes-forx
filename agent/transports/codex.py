@@ -31,6 +31,9 @@ _CRON_SESSION_ID_RE = re.compile(r"^(cron_.+)_\d{8}_\d{6}$")
 def _cache_scope_from_session_id(session_id: Optional[str]) -> str:
     """Normalize a physical session_id into a stable logical cache scope."""
     sid = str(session_id or "")
+    from agent.prompt_cache_scope import cron_cache_scope_for
+    if cron_scope := cron_cache_scope_for(sid):
+        return cron_scope
     match = _CRON_SESSION_ID_RE.match(sid)
     return match.group(1) if match else sid
 
