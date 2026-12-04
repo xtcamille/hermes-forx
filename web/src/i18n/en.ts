@@ -253,6 +253,7 @@ export const en: Translations = {
   },
 
   cron: {
+    inbox: { title: "Results inbox", empty: "No reports delivered to this inbox.", unread: "Unread", previous: "Previous", next: "Next" },
     loadWhat: "cron jobs",
     // Script-only mode on, Script field empty. `no_agent` is the config key, not a term the
     // user has seen; name the field they must fill instead.

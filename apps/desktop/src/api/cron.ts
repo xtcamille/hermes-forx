@@ -1,3 +1,5 @@
+import type { CronInboxPage } from '@hermes/shared'
+
 import type {
   AutomationBlueprint,
   CronDeliveryTarget,
@@ -47,6 +49,23 @@ export async function getCronJobRuns(jobId: string, limit = 20): Promise<Session
   })
 
   return runs ?? []
+}
+
+export function getCronInbox(profile: string, offset: number): Promise<CronInboxPage> {
+  return hermesApi({
+    ...profileScoped(profile),
+    ...connectionScoped(),
+    path: `/api/cron/inbox?profile=${encodeURIComponent(profile)}&limit=20&offset=${offset}`
+  })
+}
+
+export function openCronInboxItem(profile: string, id: string): Promise<{ session_id: string }> {
+  return hermesApi({
+    ...profileScoped(profile),
+    ...connectionScoped(),
+    path: `/api/cron/inbox/${encodeURIComponent(id)}/open?profile=${encodeURIComponent(profile)}`,
+    method: 'POST'
+  })
 }
 
 // The single source of truth for cron delivery targets (local + configured

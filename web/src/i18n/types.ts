@@ -271,6 +271,7 @@ export interface Translations {
 
   // ── Cron page ──
   cron: {
+    inbox?: { title: string; empty: string; unread: string; previous: string; next: string };
     /** Optional — English fallback until translated. */
     loadWhat?: string;
     scriptRequired?: string;

@@ -184,3 +184,4 @@ export {
   type ResolveGatewayWsUrlDeps,
   type WebSocketAuthParam
 } from './websocket-url'
+export type { CronInboxItem, CronInboxPage } from './cron-inbox'

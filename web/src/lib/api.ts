@@ -668,6 +668,14 @@ export const api = {
     }),
 
   // Cron jobs
+  getCronInbox: (profile: string, offset: number) =>
+    fetchJSON<import("@hermes/shared").CronInboxPage>(
+      appendProfileParam(`/api/cron/inbox?limit=20&offset=${offset}`, profile),
+    ),
+  openCronInboxItem: (profile: string, id: string) =>
+    fetchJSON<{ session_id: string }>(
+      `/api/cron/inbox/${encodeURIComponent(id)}/open${profileQuery(profile)}`, { method: "POST" },
+    ),
   getCronJobs: (profile = "all") =>
     fetchJSON<CronJob[]>(`/api/cron/jobs?profile=${encodeURIComponent(profile)}`),
   getCronDeliveryTargets: () =>

@@ -2835,6 +2835,7 @@ export const zh = defineLocale({
   },
 
   cron: {
+    inbox: { title: '任务结果收件箱', empty: '还没有投递到收件箱的报告。', unread: '未读', previous: '上一页', next: '下一页' },
     close: '关闭定时任务',
     title: '定时任务',
     count: count => `${count} 个任务`,

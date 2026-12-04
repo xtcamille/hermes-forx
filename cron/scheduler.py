@@ -2319,12 +2319,18 @@ def run_job(
     job_id = job["id"]
     job_name = str(job.get("name") or job.get("prompt") or job_id or "cron job")
 
+    job.pop("_inbox_session_id", None)
     early, prompt = _prepare_job_prompt(job, job_id, job_name, extra_prompt, cancel_event)
     if early is not None:
         return early
     from run_agent import AIAgent
 
     _cron_session_id = f"cron_{job_id}_{_hermes_now().strftime('%Y%m%d_%H%M%S')}"
+    from cron.inbox import includes_inbox
+    if includes_inbox(job.get("deliver")) or includes_inbox(job.get("failure_deliver")):
+        # Multiple manual fires may share a wall-clock second. Keep the historical job-id prefix.
+        _cron_session_id += "_" + uuid.uuid4().hex
+        job["_inbox_session_id"] = _cron_session_id
     logger.info("Running job '%s' (ID: %s)", job_name, job_id)
     logger.info("Prompt: %s", prompt[:100])
 

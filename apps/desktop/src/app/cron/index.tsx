@@ -45,6 +45,7 @@ import {
   updateCronJob
 } from '@/hermes'
 import { type Translations, useI18n } from '@/i18n'
+import { CronInbox } from './inbox'
 import { AlertTriangle } from '@/lib/icons'
 import { requestModelOptions } from '@/lib/model-options'
 import { asText } from '@/lib/text'
@@ -636,6 +637,7 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
   return (
     <Panel closeLabel={c.close} onClose={onClose}>
       <PanelHeader subtitle={c.count(totalCount)} title={c.title} />
+      <CronInbox onOpenSession={onOpenSession} />
 
       {loading && jobs.length === 0 ? (
         <PageLoader label={c.loading} />

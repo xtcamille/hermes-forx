@@ -2691,6 +2691,7 @@ export const en: Translations = {
   },
 
   cron: {
+    inbox: { title: 'Results inbox', empty: 'No reports delivered to this inbox.', unread: 'Unread', previous: 'Previous', next: 'Next' },
     close: 'Close cron',
     title: 'Scheduled jobs',
     count: count => `${count} ${count === 1 ? 'job' : 'jobs'}`,

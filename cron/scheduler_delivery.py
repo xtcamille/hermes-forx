@@ -617,6 +617,8 @@ def _resolve_single_delivery_target(
     origin = _resolve_origin(job)
     if deliver_value == "local":
         return None
+    if deliver_value.lower() == "inbox":
+        return {"platform": "inbox", "chat_id": "", "thread_id": None}
     # Must precede the generic platform:chat_id split so the profile name isn't parsed as chat_id.
     bot_chat_profile = parse_bot_chat_deliver_token(deliver_value)
     if bot_chat_profile is not None:
@@ -1925,7 +1927,7 @@ def _deliver_result(
     external_execution = os.environ.get("_HERMES_CRON_EXTERNAL_WORKER", "")
     if (external_execution and adapters is None
             and external_execution == str(job.get("execution_id") or "")
-            and any(target["platform"] != BOT_CHAT_PLATFORM for target in targets)):
+            and any(target["platform"] not in (BOT_CHAT_PLATFORM, "inbox") for target in targets)):
         from cron.delivery_queue import enqueue_and_wait
 
         _record_delivery_verification(job, [])
@@ -1938,6 +1940,23 @@ def _deliver_result(
         refreshed = get_job(job["id"]) or {}
         job["last_delivery_queued"] = refreshed.get("last_delivery_queued")
         return error
+
+    from gateway.platforms.base import BasePlatformAdapter
+    transport_targets = [target for target in targets if target["platform"] != "inbox"]
+    delivery_errors = []
+    if len(transport_targets) != len(targets):
+        from cron.inbox import file_run
+        _, preview = BasePlatformAdapter.extract_media(content)
+        try:
+            error = file_run(job, _redact_cron_payload((preview or "").strip(), "inbox preview"))
+        except Exception as exc:
+            logger.exception("Failed to file cron inbox result for job %s", job["id"])
+            error = f"Inbox delivery failed: {exc}"
+        if error:
+            delivery_errors.append(error)
+        if not transport_targets:
+            _record_delivery_verification(job, [])
+            return error
 
     from gateway.config import load_gateway_config
 
@@ -1965,7 +1984,6 @@ def _deliver_result(
     else:
         delivery_content = content
 
-    from gateway.platforms.base import BasePlatformAdapter
     # Bridge media-policy config into the env vars the path validator reads. The gateway does this
     # at boot; standalone runs (`hermes cron run`) did not, silently dropping files. Idempotent.
     from gateway.media_policy import apply_media_policy_env
@@ -2007,9 +2025,8 @@ def _deliver_result(
         logger.error("Job '%s': %s", job["id"], msg)
         return msg
 
-    delivery_errors = []
     suppressed_targets = 0  # local: `job` is snapshotted into durable deferred records mid-loop
-    for target in targets:
+    for target in transport_targets:
         # A failure notice for a platform that hides warning notifications is a suppressed
         # disposition, not a send; requested (non-failure) results are never gated.
         from gateway.warning_notifications import warning_notifications_enabled

@@ -560,6 +560,7 @@ When scheduling jobs, you specify where the output goes:
 | `"bluebubbles"` | BlueBubbles (iMessage) | |
 | `"qqbot"` | QQ Bot (Tencent QQ) | |
 | `"bot-chat"` | This profile's canonical Bot Chat — the bot reads the output and responds | Machine-local |
+| `"inbox"` | File an agent run in the profile's results inbox | Desktop and Web, under Cron |
 | `"bot-chat:research"` | Another local profile's Bot Chat | Validated at create time |
 | `"all"` | Fan out to every connected home channel | Resolved at fire time |
 | `"telegram,discord"` | Fan out to a specific set of channels | Comma-separated list |
@@ -588,6 +589,10 @@ issue, and a manual `cronjob run` reports `success: false` with the delivery
 error. A delivery failure does not count toward the job's `failure_streak`
 (the agent did its job); the next fully successful run returns the status to
 `ok`.
+
+### Results inbox
+
+Choose `inbox` as the delivery target of an agent job, or pass `--deliver inbox` to `forx cron create`. Open **Cron → Results inbox** in the active profile to read the report and continue the run's conversation. On a Web dashboard with embedded chat disabled, opening a report shows the CLI resume command. Script-only jobs can deliver to a channel or save their output locally.
 
 ### Bot Chat delivery (`bot-chat`)
 

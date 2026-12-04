@@ -234,6 +234,30 @@ async def list_cron_jobs(profile: str = "all"):
     return await _run_cron_dashboard_io(_list_cron_jobs_sync, profile)
 
 
+def _inbox_io(profile, action, *args, read_only):
+    from hermes_state_registry import release_or_close
+    db = _open_session_db_for_profile(profile, read_only=read_only)
+    try:
+        return action(db, *args)
+    finally:
+        release_or_close(db)
+
+
+@router.get("/api/cron/inbox")
+async def cron_inbox(profile: Optional[str] = None, limit: int = 40, offset: int = 0):
+    from cron.inbox import list_items
+    return await asyncio.to_thread(_inbox_io, profile, list_items, limit, offset, read_only=True)
+
+
+@router.post("/api/cron/inbox/{session_id}/open")
+async def open_cron_inbox_item(session_id: str, profile: Optional[str] = None):
+    from cron.inbox import open_item
+    tip = await asyncio.to_thread(_inbox_io, profile, open_item, session_id, read_only=False)
+    if tip is None:
+        raise HTTPException(status_code=404, detail="Inbox item not found")
+    return {"session_id": tip}
+
+
 @router.get("/api/cron/jobs/{job_id}")
 async def get_cron_job(job_id: str, profile: Optional[str] = None):
     return await _run_cron_dashboard_io(_get_cron_job_sync, job_id, profile)
@@ -254,7 +278,8 @@ async def get_cron_delivery_targets():
     """Delivery targets for the cron dropdown: implicit ``local`` plus the
     configured gateway platforms (a platform without a cron home channel is
     still listed with ``home_target_set: false`` so the UI can say so)."""
-    targets = [{"id": "local", "name": "Local (save only)", "home_target_set": True, "home_env_var": None}]
+    targets = [{"id": "local", "name": "Local (save only)", "home_target_set": True, "home_env_var": None},
+               {"id": "inbox", "name": "Inbox", "home_target_set": True, "home_env_var": None}]
     try:
         from cron.scheduler_delivery import cron_delivery_targets
 

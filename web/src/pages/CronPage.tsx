@@ -56,6 +56,7 @@ import { PluginSlot } from "@/plugins";
 import { LoadErrorNotice } from "@/components/LoadErrorNotice";
 import { Segmented } from "@nous-research/ui/ui/components/segmented";
 import { AutomationBlueprints } from "@/components/AutomationBlueprints";
+import { CronInbox } from "@/components/CronInbox";
 import { cn, themedBody } from "@/lib/utils";
 import { errorMessage } from "@/lib/api-error";
 
@@ -557,7 +558,7 @@ export default function CronPage() {
   }, []);
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [selectedProfile, setSelectedProfile] = useState("all");
-  const [view, setView] = useState<"jobs" | "blueprints">("jobs");
+  const [view, setView] = useState<"jobs" | "blueprints" | "inbox">("jobs");
   const [loading, setLoading] = useState(true);
   const { toast, showToast } = useToast();
   const { t, locale } = useI18n();
@@ -905,13 +906,15 @@ export default function CronPage() {
 
       <Segmented
         value={view}
-        onChange={(v) => setView(v as "jobs" | "blueprints")}
+        onChange={(v) => setView(v as typeof view)}
         options={[
           { value: "jobs", label: "Jobs" },
           { value: "blueprints", label: "Blueprints" },
+          { value: "inbox", label: (t.cron.inbox ?? en.cron.inbox!).title },
         ]}
       />
 
+      {view === "inbox" && <CronInbox />}
       {view === "blueprints" && (
         <AutomationBlueprints
           profile={selectedProfile === "all" ? "default" : selectedProfile}
