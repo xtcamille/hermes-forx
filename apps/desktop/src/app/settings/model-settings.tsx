@@ -969,15 +969,15 @@ export function ModelSettings({ onMainModelChanged, scopeProfile, subpage }: Mod
           )}
           {config && mainModel && (reasoningSupported || fastSupported) && (
             <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-              <span className="text-xs text-muted-foreground">{m.defaultsLabel}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{m.defaultsLabel}</span>
               {reasoningSupported && (
                 <div className="flex items-center gap-2 text-xs">
-                  {m.reasoning}
+                  <span className="shrink-0 whitespace-nowrap">{m.reasoning}</span>
                   <Select
                     onValueChange={value => void writeAgentDefault('agent.reasoning_effort', value)}
                     value={effortValue}
                   >
-                    <SelectTrigger className={cn('min-w-28', CONTROL_TEXT)}>
+                    <SelectTrigger className={cn('w-auto min-w-28', CONTROL_TEXT)}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1111,14 +1111,14 @@ export function ModelSettings({ onMainModelChanged, scopeProfile, subpage }: Mod
                             </Select>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="text-muted-foreground">{m.reasoning}</span>
+                            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{m.reasoning}</span>
                             <Select
                               onValueChange={value => setAuxDraft(prev => ({ ...prev, reasoningEffort: value }))}
                               value={auxDraft.reasoningEffort}
                             >
                               <SelectTrigger
                                 aria-label={`${copy.label} reasoning effort`}
-                                className={cn('min-w-32', CONTROL_TEXT)}
+                                className={cn('w-auto min-w-32', CONTROL_TEXT)}
                               >
                                 <SelectValue />
                               </SelectTrigger>
