@@ -310,11 +310,24 @@ def _probe_ollama(provider: str, model: str, cfg: Optional[Dict[str, Any]]) -> O
     return query_ollama_supports_vision(model, base_url, api_key=api_key)
 
 
+def _probe_nous_catalog(provider: str, model: str, cfg: Optional[Dict[str, Any]]) -> Optional[bool]:
+    """Use the active Nous Portal catalog to decide whether a model accepts image input."""
+    if _clean_str(provider).lower() not in {"nous", "nous-portal", "nousresearch"}:
+        return None
+    from hermes_cli.models_reasoning_caps import nous_catalog_url, nous_model_supports_vision
+
+    base = _resolve_inference_base_url(cfg, provider).rstrip("/").removesuffix("/v1")
+    if base and f"{base}/v1/models" != nous_catalog_url():
+        return None
+    return nous_model_supports_vision(model, allow_fetch=True)
+
+
 # Capability probes after the config override, in priority order; each returns
 # True/False or None (unknown → next probe). Exceptions are logged and treated as None.
 _VISION_PROBES: Tuple[Tuple[str, Callable[..., Optional[bool]]], ...] = (
     ("managed-runtime caps lookup", _probe_managed_runtime),
     ("caps lookup", _probe_models_dev),
+    ("nous catalog lookup", _probe_nous_catalog),
     ("ollama vision probe", _probe_ollama),
 )
 
@@ -329,7 +342,7 @@ def _lookup_supports_vision(
     """Return True/False if vision capability can be resolved, None if unknown.
 
     Order: config ``supports_vision`` override → :data:`_VISION_PROBES`
-    (managed local runtime → models.dev catalog → Ollama probe → registered
+    (managed local runtime → models.dev catalog → Nous Portal catalog → Ollama probe → registered
     ``ProviderProfile.supports_vision`` declaration).
     """
     # Named custom providers are canonicalized to ``provider="custom"``; the

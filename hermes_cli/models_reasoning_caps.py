@@ -60,6 +60,12 @@ def parse_openrouter_reasoning_capabilities(item: Any) -> Optional[dict[str, Any
     return {"supports_reasoning": True, "supported_efforts": efforts, "mandatory": reasoning.get("mandatory") is True}
 
 
+def _catalog_item_supports_vision(item: Any) -> Optional[bool]:
+    architecture = item.get("architecture") if isinstance(item, dict) else None
+    modalities = architecture.get("input_modalities") if isinstance(architecture, dict) else None
+    return "image" in modalities if isinstance(modalities, list) else None
+
+
 # ── Disk mirror ────────────────────────────────────────────────────────
 #
 # In-process caches are always cold in a short-lived process, and every consumer is on a hot path
@@ -136,7 +142,11 @@ def _seed_reasoning_caps(url: str, items: Any) -> Optional[Caps]:
     for item in items:
         mid = str(item.get("id") or "").strip() if isinstance(item, dict) else ""
         if mid:
-            caps_by_id[mid] = parse_openrouter_reasoning_capabilities(item)
+            caps = parse_openrouter_reasoning_capabilities(item)
+            vision = _catalog_item_supports_vision(item)
+            if vision is not None:
+                caps = {**(caps or {}), "supports_vision": vision}
+            caps_by_id[mid] = caps
     if not caps_by_id:
         return None
     _save_reasoning_caps_disk(url, caps_by_id)
@@ -172,6 +182,7 @@ class _CapsSource:
     disk_checked: str
     warm_started: str
     url: Callable[[], str]
+    vision_refreshed: str = ""
     # True when the URL (hence the catalog) follows the active profile's credentials/.env: under a
     # routed profile the slots then live per home, and the once-per-process guards must not let the
     # launch profile's disk hydrate or warm count as another profile's.
@@ -181,7 +192,9 @@ class _CapsSource:
         if not self.per_profile:
             return getattr(_origin(), getattr(self, slot))
         from hermes_cli.models_profile_cache import profile_slot_get
-        return profile_slot_get(_origin(), getattr(self, slot), False if slot in ("disk_checked", "warm_started") else None)
+        return profile_slot_get(
+            _origin(), getattr(self, slot),
+            False if slot in ("disk_checked", "warm_started", "vision_refreshed") else None)
 
     def set(self, slot: str, value) -> None:
         if not self.per_profile:
@@ -227,7 +240,8 @@ def _model_caps(src: _CapsSource, model_id: Optional[str], *, timeout: float, al
     caps_by_id = _caps_cached(src)
     if caps_by_id is None and allow_fetch:
         caps_by_id = _fetch_caps(src, timeout=timeout)
-    return caps_by_id.get(model) if caps_by_id is not None else None
+    caps = caps_by_id.get(model) if caps_by_id is not None else None
+    return caps if isinstance(caps, dict) and "supports_reasoning" in caps else None
 
 
 def _warm_caps_async(src: _CapsSource) -> None:
@@ -263,7 +277,7 @@ _OPENROUTER_CAPS = _CapsSource(
 _NOUS_CAPS = _CapsSource(
     "_nous_reasoning_caps_cache", "_nous_reasoning_caps_failed_at",
     "_nous_caps_disk_checked", "_nous_caps_warm_started",
-    lambda: nous_catalog_url(), per_profile=True,
+    lambda: nous_catalog_url(), vision_refreshed="_nous_caps_vision_refreshed", per_profile=True,
 )
 
 
@@ -294,6 +308,64 @@ def nous_model_reasoning_capabilities(
     """Nous Portal counterpart of :func:`openrouter_model_reasoning_capabilities`; warm the cache
     with :func:`warm_nous_reasoning_caps_async` from hot paths."""
     return _model_caps(_NOUS_CAPS, model_id, timeout=timeout, allow_fetch=allow_fetch)
+
+
+def nous_model_supports_vision(
+    model_id: Optional[str], *, timeout: float = 6.0, allow_fetch: bool = False,
+) -> Optional[bool]:
+    """Read image modality from the profile's active Portal catalog, if declared."""
+    model = str(model_id or "").strip()
+    if not model:
+        return None
+    src = _NOUS_CAPS
+    _drop_caps_from_other_endpoint(src)
+    if allow_fetch and not src.get("vision_refreshed"):
+        caps_by_id = src.get("cache")
+        if caps_by_id is None or not _records_vision(caps_by_id):
+            with _vision_read_lock():
+                caps_by_id = _caps_cached(src)
+                if not src.get("vision_refreshed") and (caps_by_id is None or not _records_vision(caps_by_id)):
+                    fresh = _fetch_caps(src, timeout=timeout, force=caps_by_id is not None)
+                    if fresh is not None:
+                        src.set("vision_refreshed", True)
+                        caps_by_id = fresh
+    else:
+        caps_by_id = _caps_cached(src)
+    entry = caps_by_id.get(model) if caps_by_id is not None else None
+    verdict = entry.get("supports_vision") if isinstance(entry, dict) else None
+    return verdict if isinstance(verdict, bool) else None
+
+
+_VISION_READ_LOCKS: dict[str, threading.Lock] = {}
+_VISION_READ_LOCKS_GUARD = threading.Lock()
+_CATALOG_URL_BY_HOME: dict[str, str] = {}
+
+
+def _vision_read_lock() -> threading.Lock:
+    from hermes_constants import hermes_home_key
+
+    key = hermes_home_key()
+    with _VISION_READ_LOCKS_GUARD:
+        return _VISION_READ_LOCKS.setdefault(key, threading.Lock())
+
+
+def _drop_caps_from_other_endpoint(src: _CapsSource) -> None:
+    """A cached verdict belongs to one Portal endpoint within one profile."""
+    from hermes_constants import hermes_home_key
+
+    url, home = src.url(), hermes_home_key()
+    previous = _CATALOG_URL_BY_HOME.setdefault(home, url)
+    if previous == url:
+        return
+    for slot in ("cache", "failed_at"):
+        src.set(slot, None)
+    for slot in ("disk_checked", "vision_refreshed"):
+        src.set(slot, False)
+    _CATALOG_URL_BY_HOME[home] = url
+
+
+def _records_vision(caps_by_id: Caps) -> bool:
+    return any(isinstance(caps, dict) and "supports_vision" in caps for caps in caps_by_id.values())
 
 
 def warm_openrouter_reasoning_caps_async() -> None:

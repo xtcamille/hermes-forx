@@ -200,6 +200,8 @@ Most modern models support this format, including GPT-4 Vision, Claude (with vis
 
 ## Image Routing (Vision-Capable vs Text-Only Models)
 
+With `agent.image_input_mode: auto`, ForX reads image-input capability for Nous Portal models from the active Portal's model catalog. A model listed as text-only still uses the image description route. An explicitly selected image mode takes precedence.
+
 When a user attaches an image — from the CLI clipboard, the gateway (Telegram/Discord photo), or any other entry point — Hermes routes it based on whether your current model actually supports vision:
 
 | Your model | What happens to the image |
