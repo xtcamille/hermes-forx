@@ -7,7 +7,7 @@ class-like tool-call names (``TodoTool_tool``, ``Patch_tool``,
 snake_case name. The repair routine now normalizes CamelCase,
 strips trailing ``_tool`` / ``-tool`` / ``tool`` suffixes (up to
 twice to handle double-tacked suffixes like ``TodoTool_tool``), and
-falls back to fuzzy match.
+leaves merely similar tool names for the model to correct.
 """
 from __future__ import annotations
 
@@ -119,9 +119,17 @@ class TestVolcEngineXmlPollution:
         assert repair("write file") == "write_file"
 
 
-    def test_leading_quote_falls_through_to_fuzzy_match(self, repair):
-        # Sanitizer only trims when the XML char is at idx > 0 — a
-        # name that *starts* with a quote is left untouched so the
-        # rest of the pipeline (fuzzy match at 0.7 cutoff) can still
-        # recover the obvious target.
-        assert repair('"terminal"') == "terminal"
+    def test_leading_quote_is_not_auto_repaired(self, repair):
+        assert repair('"terminal"') is None
+
+    def test_near_names_do_not_run_another_tool(self, repair):
+        from agent.conversation_loop import _invalid_tool_name_error_content
+
+        assert repair("read_terminal") is None
+        assert repair("terminl") is None
+        assert repair("BrowserClick") == "browser_click"
+        message = _invalid_tool_name_error_content("terminl", {"terminal", "read_file"})
+        assert "Did you mean `terminal`?" in message
+        withheld = _invalid_tool_name_error_content("terminal", {"read_file"})
+        assert "does not exist in this session" in withheld
+        assert "Did you mean" not in withheld

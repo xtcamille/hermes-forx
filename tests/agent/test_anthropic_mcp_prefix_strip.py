@@ -79,6 +79,14 @@ class TestAnthropicMcpPrefixStrip:
         assert len(result.tool_calls) == 1
         assert result.tool_calls[0].name == "read_file"
 
+    def test_offered_forx_tool_wins_over_unavailable_registry_name(self):
+        transport = self._get_transport()
+        response = _make_response(_make_tool_use_block("mcp__forx_report"))
+        with patch("tools.registry.registry", _FakeRegistry({"mcp_forx_report"})):
+            result = transport.normalize_response(
+                response, strip_tool_prefix=True, tool_names={"forx_report"})
+        assert result.tool_calls[0].name == "forx_report"
+
 
     def test_no_strip_when_flag_false(self):
         """When strip_tool_prefix=False, names are never modified."""
