@@ -1,9 +1,8 @@
 name: Sync Plugin Catalog
 
 on:
-  schedule:
-    # Run daily at 02:00 UTC
-    - cron: "0 2 * * *"
+  push:
+    branches: ["main"]
   workflow_dispatch:
     inputs:
       plugin_name:
