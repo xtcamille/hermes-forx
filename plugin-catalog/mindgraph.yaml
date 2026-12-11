@@ -1,8 +1,9 @@
 name: mindgraph
 repo: https://github.com/shuruheel/mindgraph
-sha: b96c2590435bb625210506a47df682967215b6d7
-description: MindGraph — semantic graph memory with hybrid retrieval, goal/decision tracking, and cross-document
-  synthesis.
+sha: 599aba7fa0e111821880c4235d4146591f8d43c4
+description: 'MindGraph — typed knowledge-graph memory: bounded per-message recall,
+  session transcript capture, and the mindgraph-mcp general tool surface (capture,
+  reason, commit, plan, retrieve, remember, ingest, synthesize, ontology).'
 maintainer: shuruheel
 tier: community
 category: memory
@@ -13,3 +14,4 @@ capabilities:
   provides_middleware: []
   requires_env:
   - name
+version: 1.3.0
