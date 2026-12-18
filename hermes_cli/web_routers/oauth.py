@@ -808,7 +808,8 @@ async def latticecode_login_endpoint(payload: LatticeLoginRequest, profile: Opti
         import httpx
         from hermes_cli.auth_lattice import (
             login_new_api, fetch_new_api_models, _portal_url, _inference_url, _save_lattice_state,
-            get_lattice_default_model, normalize_lattice_urls, LATTICE_PROVIDER
+            get_lattice_default_model, normalize_lattice_urls, LATTICE_PROVIDER,
+            revoke_previous_lattice_session,
         )
         from hermes_cli.config import set_config_value
 
@@ -816,6 +817,7 @@ async def latticecode_login_endpoint(payload: LatticeLoginRequest, profile: Opti
         portal, inference_url = normalize_lattice_urls(portal_input)
 
         with httpx.Client(timeout=15.0) as client:
+            revoke_previous_lattice_session()
             api_key, user_info = login_new_api(client, portal, payload.username.strip(), payload.password)
             models = user_info.get("models") or []
             default_model = user_info.get("default_model") or (models[0] if models else "")

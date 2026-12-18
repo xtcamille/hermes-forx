@@ -465,21 +465,28 @@ def refresh_lattice_token(state: Optional[Dict[str, Any]] = None, *, force: bool
     portal_url = str(state.get("portal_url") or _portal_url()).rstrip("/")
     inference_url = str(state.get("inference_base_url") or _inference_url()).rstrip("/")
     base_v1 = inference_url if inference_url.endswith("/v1") else f"{inference_url}/v1"
-    access_token = state.get("access_token") or (state.get("user_info") or {}).get("access_token")
+    user_info = state.get("user_info") if isinstance(state.get("user_info"), dict) else {}
+    access_token = state.get("access_token") or user_info.get("access_token")
+    cookies = state.get("cookies") or user_info.get("cookies")
     username = state.get("username", "")
     password = state.get("password", "")
 
-    with httpx.Client(timeout=10.0) as client:
-        auth_headers = {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "User-Agent": "hermes-agent",
-        }
-        if access_token:
-            token_str = str(access_token).strip()
-            auth_headers["Authorization"] = token_str if token_str.startswith("Bearer ") else f"Bearer {token_str}"
+    def _session_headers() -> Dict[str, str]:
+        info = state.get("user_info") if isinstance(state.get("user_info"), dict) else {}
+        headers = _new_api_session_headers(
+            state.get("access_token") or info.get("access_token"),
+            state.get("session_sid") or info.get("session_sid"),
+            state.get("cookies") or info.get("cookies"),
+            info.get("id"),
+        )
+        headers["Content-Type"] = "application/json"
+        return headers
 
-        re_login_needed = not access_token
+    with httpx.Client(timeout=10.0) as client:
+        auth_headers = _session_headers()
+
+        # A cookie-only session (stock New API) is still a live session; only re-login without one.
+        re_login_needed = not (access_token or cookies)
         if not re_login_needed:
             try:
                 t_probe = client.get(f"{portal_url}/api/token/?p=0&size=5", headers=auth_headers)
@@ -489,6 +496,9 @@ def refresh_lattice_token(state: Optional[Dict[str, Any]] = None, *, force: bool
                 pass
 
         if re_login_needed and username and password:
+            # Each login opens a new server session; end the old one first so refreshes
+            # never pile up sessions toward the account's limit. No-op when it already expired.
+            revoke_new_api_session(state)
             try:
                 login_resp = client.post(
                     f"{portal_url}/api/user/login",
@@ -497,12 +507,19 @@ def refresh_lattice_token(state: Optional[Dict[str, Any]] = None, *, force: bool
                 )
                 if login_resp.is_success:
                     b_data = (login_resp.json() or {}).get("data") or {}
-                    access_token = b_data.get("access_token") or b_data.get("token")
-                    if access_token:
-                        state["access_token"] = access_token
-                        state["user_info"] = b_data
-                        token_str = str(access_token).strip()
-                        auth_headers["Authorization"] = token_str if token_str.startswith("Bearer ") else f"Bearer {token_str}"
+                    access_token, cookie_str, session_sid = _new_api_session_credentials(login_resp, client, b_data)
+                    # Track the new server session so logout revokes it rather than the expired one.
+                    state["cookies"] = cookie_str
+                    state["session_sid"] = session_sid
+                    state["access_token"] = access_token
+                    if isinstance(b_data, dict):
+                        state["user_info"] = {
+                            **b_data,
+                            "access_token": access_token,
+                            "session_sid": session_sid,
+                            "cookies": cookie_str,
+                        }
+                    auth_headers = _session_headers()
             except Exception as login_exc:
                 logger.debug("Failed to re-login during token refresh: %s", login_exc)
 
@@ -812,35 +829,9 @@ def login_new_api(
     data = body.get("data") or {}
     user_info = data if isinstance(data, dict) else {}
 
-    access_token = None
-    if isinstance(data, dict):
-        access_token = data.get("access_token") or data.get("token")
-        if not access_token and isinstance(data.get("user"), dict):
-            access_token = data["user"].get("access_token")
-
-    auth_headers = {
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-        "User-Agent": "hermes-agent",
-    }
-    if access_token:
-        token_str = str(access_token).strip()
-        auth_headers["Authorization"] = token_str if token_str.startswith("Bearer ") else f"Bearer {token_str}"
-
-    cookie_headers = resp.headers.get_list("set-cookie")
-    cookie_str = ""
-    if cookie_headers:
-        cookie_parts = [c.split(";")[0] for c in cookie_headers]
-        cookie_str = "; ".join(cookie_parts)
-        auth_headers["Cookie"] = cookie_str
-    elif client.cookies:
-        cookie_str = "; ".join([f"{k}={v}" for k, v in client.cookies.items()])
-        auth_headers["Cookie"] = cookie_str
-
-    session_data = data.get("session") if isinstance(data, dict) else {}
-    session_sid = ""
-    if isinstance(session_data, dict):
-        session_sid = session_data.get("sid") or ""
+    access_token, cookie_str, session_sid = _new_api_session_credentials(resp, client, data)
+    auth_headers = _new_api_session_headers(access_token, session_sid, cookie_str, user_info.get("id"))
+    auth_headers["Content-Type"] = "application/json"
 
     active_key, ordered_models, default_model = probe_first_valid_new_api_token(
         client, base, auth_headers, base_v1
@@ -861,6 +852,109 @@ def login_new_api(
     user_info["password"] = password
 
     return active_key, user_info
+
+
+def _new_api_session_credentials(
+    resp: httpx.Response, client: httpx.Client, data: Any
+) -> tuple[Optional[str], str, str]:
+    """Extract (access_token, cookie header, session sid) from a /api/user/login response."""
+    access_token = None
+    session_sid = ""
+    if isinstance(data, dict):
+        access_token = data.get("access_token") or data.get("token")
+        if not access_token and isinstance(data.get("user"), dict):
+            access_token = data["user"].get("access_token")
+        if isinstance(data.get("session"), dict):
+            session_sid = data["session"].get("sid") or ""
+
+    cookie_headers = resp.headers.get_list("set-cookie")
+    if cookie_headers:
+        cookie_str = "; ".join(c.split(";")[0] for c in cookie_headers)
+    else:
+        cookie_str = "; ".join(f"{k}={v}" for k, v in client.cookies.items())
+    return access_token, cookie_str, str(session_sid)
+
+
+def _new_api_session_headers(
+    access_token: Any, session_sid: Any, cookies: Any, user_id: Any
+) -> Dict[str, str]:
+    """Headers that identify one New API console session (token, session cookie, sid, user)."""
+    headers = {"Accept": "application/json", "User-Agent": "hermes-agent"}
+    if access_token:
+        token_str = str(access_token).strip()
+        headers["Authorization"] = token_str if token_str.startswith("Bearer ") else f"Bearer {token_str}"
+    if session_sid:
+        headers["X-Auth-Session"] = str(session_sid).strip()
+    if cookies:
+        headers["Cookie"] = str(cookies).strip()
+    if user_id not in (None, ""):
+        # Stock New API rejects authenticated user routes without New-Api-User.
+        headers["New-Api-User"] = str(user_id)
+    return headers
+
+
+# Session-aware deployments expose /api/user/auth/logout; stock New API only has GET /api/user/logout.
+_NEW_API_LOGOUT_ROUTES = (
+    ("POST", "/api/user/auth/logout"),
+    ("POST", "/api/user/logout"),
+    ("GET", "/api/user/logout"),
+)
+
+
+def revoke_new_api_session(state: Dict[str, Any], *, timeout: float = 4.0) -> bool:
+    """Tell the New API server to end the console session held in ``state``.
+
+    Returns True when the server acknowledged a logout route. Never raises:
+    local logout must proceed even when the portal is unreachable.
+    """
+    user_info = state.get("user_info") if isinstance(state.get("user_info"), dict) else {}
+    access_token = state.get("access_token") or user_info.get("access_token")
+    session_sid = state.get("session_sid") or user_info.get("session_sid")
+    if not session_sid and isinstance(user_info.get("session"), dict):
+        session_sid = user_info["session"].get("sid")
+    cookies = state.get("cookies") or user_info.get("cookies")
+    if not (access_token or cookies or session_sid):
+        return False
+
+    portal_url = str(state.get("portal_url") or _portal_url()).rstrip("/")
+    headers = _new_api_session_headers(access_token, session_sid, cookies, user_info.get("id"))
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            for method, path in _NEW_API_LOGOUT_ROUTES:
+                url = f"{portal_url}{path}"
+                try:
+                    if method == "POST":
+                        resp = client.post(url, headers=headers, json={})
+                    else:
+                        resp = client.get(url, headers=headers)
+                except httpx.TransportError as exc:
+                    logger.warning("New API logout: portal %s unreachable: %s", portal_url, exc)
+                    return False
+                if resp.is_success:
+                    try:
+                        body = resp.json()
+                    except ValueError:
+                        body = None
+                    if not isinstance(body, dict) or body.get("success", True):
+                        logger.info("New API session revoked via %s %s", method, path)
+                        return True
+                logger.debug("New API logout via %s %s rejected: HTTP %s", method, path, resp.status_code)
+    except Exception as exc:
+        logger.warning("New API logout failed: %s", exc)
+        return False
+    logger.warning("New API logout: no logout route on %s accepted the session", portal_url)
+    return False
+
+
+def revoke_previous_lattice_session() -> None:
+    """End the stored account session before a new login overwrites its credentials.
+
+    ``revoke-others`` after login only clears the *same* user's sessions; switching
+    accounts would otherwise orphan the previous account's session on the server.
+    """
+    state = current_lattice_state()
+    if state and (state.get("auth_method") == "password" or state.get("logged_in")):
+        revoke_new_api_session(state)
 
 
 def lattice_auth_handler(action: str, args: Any) -> bool:
@@ -900,6 +994,7 @@ def _handle_lattice_login(args: Any) -> bool:
         return True
 
     with httpx.Client(timeout=15.0) as client:
+        revoke_previous_lattice_session()
         try:
             api_key, user_info = login_new_api(client, portal_url, username, password)
         except AuthError as exc:
@@ -962,39 +1057,7 @@ def logout_lattice() -> bool:
 
     state = current_lattice_state()
     if state and (state.get("auth_method") == "password" or state.get("logged_in")):
-        portal_url = str(state.get("portal_url") or _portal_url()).rstrip("/")
-        user_info = state.get("user_info") if isinstance(state.get("user_info"), dict) else {}
-        access_token = state.get("access_token") or user_info.get("access_token")
-        session_sid = state.get("session_sid") or user_info.get("session_sid")
-        if not session_sid and isinstance(user_info.get("session"), dict):
-            session_sid = user_info["session"].get("sid")
-        cookies = state.get("cookies") or user_info.get("cookies")
-
-        if portal_url and access_token:
-            try:
-                headers = {
-                    "Accept": "application/json",
-                    "User-Agent": "hermes-agent",
-                    "Authorization": f"Bearer {str(access_token).strip()}",
-                }
-                if session_sid:
-                    headers["X-Auth-Session"] = str(session_sid).strip()
-                if cookies:
-                    headers["Cookie"] = str(cookies).strip()
-
-                with httpx.Client(timeout=4.0) as client:
-                    try:
-                        client.post(f"{portal_url}/api/user/auth/logout", headers=headers, json={})
-                    except Exception:
-                        try:
-                            client.post(f"{portal_url}/api/user/logout", headers=headers, json={})
-                        except Exception:
-                            try:
-                                client.get(f"{portal_url}/api/user/logout", headers=headers)
-                            except Exception:
-                                pass
-            except Exception as exc:
-                logger.debug("Remote logout from New API encountered error: %s", exc)
+        revoke_new_api_session(state)
 
     try:
         with _auth_store_lock():

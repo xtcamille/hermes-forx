@@ -36,6 +36,9 @@ class FakeLatticeServer:
         self.models_endpoint_models = None
         self.user_tokens: list = []
         self.logout_called = False
+        self.stock_new_api = False
+        self.logout_requests: list = []
+        self.events: list = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -69,7 +72,8 @@ class FakeLatticeServer:
                 return httpx.Response(200, json={"success": False, "message": "Invalid password"})
             if data.get("password") == "conflict_pass":
                 return httpx.Response(409, json={"code": "AUTH_SESSION_LIMIT", "message": "Conflict"})
-            return httpx.Response(200, json={
+            self.events.append(("login", data.get("username")))
+            return httpx.Response(200, headers={"Set-Cookie": f"session={data.get('username')}; Path=/"}, json={
                 "success": True, "message": "",
                 "data": {
                     "access_token": "jwt_test_access_token",
@@ -79,6 +83,10 @@ class FakeLatticeServer:
                 }
             })
         if "/api/user/auth/logout" in path or "/api/user/logout" in path:
+            if self.stock_new_api and not (path.endswith("/api/user/logout") and request.method == "GET"):
+                return httpx.Response(404)
+            self.logout_requests.append(request)
+            self.events.append(("logout", request.headers.get("Cookie"), request.headers.get("X-Auth-Session")))
             self.logout_called = True
             return httpx.Response(200, json={"success": True, "data": {"cookie_cleared": True}})
         if "/api/pricing" in path:
@@ -656,3 +664,80 @@ class TestLatticeAccountAuth:
         assert cleared_cfg.get("free_tier", {}).get("portal_url", "") == ""
 
 
+    def test_logout_revokes_cookie_only_session_on_stock_new_api(self, fake_lattice, tmp_path, monkeypatch):
+        """Stock New API logs in with a session cookie (no access_token) and only serves
+        GET /api/user/logout; logout must still reach the server with that session."""
+        home = tmp_path / "hermes_home"
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        fake_lattice.stock_new_api = True
+
+        auth_lattice._save_lattice_state({
+            "auth_method": "password",
+            "logged_in": True,
+            "api_key": "sk-stock-key",
+            "username": "alice",
+            "portal_url": "https://stock.newapi.test",
+            "user_info": {"id": 7, "username": "alice"},
+            "cookies": "session=stock-cookie",
+        })
+
+        auth_lattice.logout_lattice()
+
+        assert len(fake_lattice.logout_requests) == 1
+        req = fake_lattice.logout_requests[0]
+        assert req.method == "GET"
+        assert req.url.host == "stock.newapi.test"
+        assert req.headers.get("Cookie") == "session=stock-cookie"
+        assert req.headers.get("New-Api-User") == "7"
+        assert auth_lattice.current_lattice_state() is None
+
+    def test_refresh_relogin_revokes_previous_session_first(self, fake_lattice, tmp_path, monkeypatch):
+        """A refresh that has to re-login must end the old server session before opening a new one."""
+        home = tmp_path / "hermes_home"
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        fake_lattice.user_tokens = [{"id": 1, "key": "sk-refresh-key", "status": 1}]
+        fake_lattice.models_endpoint_models = ["model-a"]
+
+        auth_lattice._save_lattice_state({
+            "auth_method": "password",
+            "logged_in": True,
+            "api_key": "sk-refresh-key",
+            "username": "alice",
+            "password": "pwd",
+            "portal_url": "https://api.latticecode.test",
+            "inference_base_url": "https://api.latticecode.test/v1",
+            "access_token": "expired-token",
+            "session_sid": "old-sid",
+            "cookies": "session=old",
+            "user_info": {"id": 1},
+        })
+
+        state = auth_lattice.refresh_lattice_token(force=True)
+
+        assert fake_lattice.events[0] == ("logout", "session=old", "old-sid")
+        assert fake_lattice.events[1] == ("login", "alice")
+        assert state["access_token"] == "jwt_test_access_token"
+        assert state["cookies"] == "session=alice"
+        assert auth_lattice.current_lattice_state()["cookies"] == "session=alice"
+
+    @pytest.mark.anyio
+    async def test_login_as_another_account_revokes_previous_account_session(self, fake_lattice, tmp_path, monkeypatch):
+        home = tmp_path / "hermes_home"
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HERMES_HOME", str(home))
+
+        from hermes_cli.web_routers.oauth import latticecode_login_endpoint
+        from hermes_cli.web_models import LatticeLoginRequest
+
+        fake_lattice.user_tokens = [{"id": 1, "key": "sk-endpoint-key", "status": 1}]
+        portal = "https://api.latticecode.test"
+        assert (await latticecode_login_endpoint(LatticeLoginRequest(username="alice", password="pwd", portal_url=portal)))["ok"]
+        fake_lattice.events.clear()
+
+        assert (await latticecode_login_endpoint(LatticeLoginRequest(username="bob", password="pwd", portal_url=portal)))["ok"]
+
+        assert fake_lattice.events[0][:2] == ("logout", "session=alice")
+        assert fake_lattice.events[1] == ("login", "bob")
+        assert auth_lattice.current_lattice_state()["username"] == "bob"
