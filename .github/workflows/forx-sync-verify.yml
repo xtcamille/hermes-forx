@@ -64,12 +64,17 @@ jobs:
 
       - name: Run ForX Python tests & private-import guard
         run: |
-          scripts/run_tests.sh tests/forx/ tests/plugins/test_forx_*.py tests/plugins/test_newapi_provider_plugin.py tests/plugins/test_enterprise_kb_plugin.py
+          scripts/run_tests.sh tests/forx/ tests/plugins/test_forx_*.py tests/plugins/test_paper_compare_plugin.py tests/plugins/test_newapi_provider_plugin.py tests/plugins/test_enterprise_kb_plugin.py
           uv run python -c "
           from pathlib import Path
           from hermes_cli.plugin_validate_private_imports import private_import_findings
           for name in ('forx-brand', 'forx-desktop', 'forx-newapi-auth'):
               findings = private_import_findings(Path('plugins') / name)
               assert not findings, f'{name}: {findings}'
-          print('New ForX Phase 4 plugins pass private-import check')
+          forbidden = ('hermes_cli.auth_lattice', '_config_profile_scope', 'sqlite_support.open_db', 'auth_constants.httpx', 'windows_hide_flags')
+          for name in ('forx-context', 'forx-ppt', 'forx-publisher', 'enterprise-kb'):
+              findings = private_import_findings(Path('plugins') / name)
+              bad = [f for f in findings if any(tok in f for tok in forbidden)]
+              assert not bad, f'{name} regressed removed private imports: {bad}'
+          print('ForX plugins pass private-import & legacy-import regression checks')
           "

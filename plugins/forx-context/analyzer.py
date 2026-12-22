@@ -10,6 +10,7 @@ import logging
 import re
 import time
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,6 +26,36 @@ from hermes_constants import get_hermes_home
 logger = logging.getLogger(__name__)
 
 USD_TO_CNY_RATE = 7.23
+
+
+@contextmanager
+def _local_profile_scope(profile: Optional[str]):
+    from hermes_constants import (
+        PROFILE_ID_RE,
+        get_default_hermes_root,
+        named_profile_is_live,
+        reset_hermes_home_override,
+        set_hermes_home_override,
+    )
+
+    requested = (profile or "").strip()
+    if not requested or requested.lower() == "current":
+        yield
+        return
+    canon = requested.lower()
+    if canon == "default":
+        target = get_default_hermes_root()
+    else:
+        if not PROFILE_ID_RE.match(canon):
+            raise ValueError(f"Invalid profile name: {requested!r}")
+        target = get_default_hermes_root() / "profiles" / canon
+        if not named_profile_is_live(target):
+            raise KeyError(f"Profile '{requested}' does not exist.")
+    token = set_hermes_home_override(target)
+    try:
+        yield
+    finally:
+        reset_hermes_home_override(token)
 
 
 def _open_state_reader():
@@ -193,9 +224,7 @@ def analyze_session_context(
     profile: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Analyze single session context breakdown, tokens, cost, capacity, and step evolution."""
-    from hermes_cli.web_server_profiles import _config_profile_scope
-
-    with _config_profile_scope(profile):
+    with _local_profile_scope(profile):
         from persistence.conversation.messages import TranscriptRead, TranscriptView
 
         with _open_state_reader() as store:
@@ -465,9 +494,7 @@ def get_fleet_context_overview(
     days: int = 7,
 ) -> Dict[str, Any]:
     """Retrieve multi-session overview, KPI aggregates, daily trends and activity heatmap."""
-    from hermes_cli.web_server_profiles import _config_profile_scope
-
-    with _config_profile_scope(profile):
+    with _local_profile_scope(profile):
         with _open_state_reader() as store:
             # Query sessions rich list
             sessions = _list_session_rows(store, limit=200)
@@ -689,16 +716,39 @@ def get_fleet_context_overview(
                 "logged_in": False,
             }
             try:
-                from hermes_cli import auth_lattice
-                state = auth_lattice.current_lattice_state()
-                p_url = auth_lattice._portal_url()
-                i_url = auth_lattice._inference_url()
-                new_api_info["configured"] = bool(p_url or i_url)
-                new_api_info["portal_url"] = p_url
-                new_api_info["inference_url"] = i_url
+                from agent.secret_scope import get_secret_str
+                from hermes_cli.auth import get_provider_auth_state
+                from hermes_cli.config import load_config_readonly
+
+                cfg = load_config_readonly() or {}
+                ft_cfg = cfg.get("free_tier") if isinstance(cfg.get("free_tier"), dict) else {}
+                providers_cfg = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
+                lc_cfg = providers_cfg.get("latticecode") if isinstance(providers_cfg.get("latticecode"), dict) else {}
+                model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+                state = get_provider_auth_state("latticecode") or {}
+
+                p_url = str(
+                    ft_cfg.get("portal_url")
+                    or lc_cfg.get("portal_url")
+                    or state.get("portal_url")
+                    or get_secret_str("LATTICE_PORTAL_URL")
+                    or ""
+                ).rstrip("/")
+                i_url = str(
+                    ft_cfg.get("inference_url")
+                    or lc_cfg.get("base_url")
+                    or (model_cfg.get("base_url") if model_cfg.get("provider") == "latticecode" else "")
+                    or state.get("inference_base_url")
+                    or get_secret_str("LATTICE_INFERENCE_URL")
+                    or ""
+                ).rstrip("/")
+
+                new_api_info["configured"] = bool(state) or bool(p_url or i_url)
+                new_api_info["portal_url"] = p_url or "http://192.168.1.206:3000"
+                new_api_info["inference_url"] = i_url or "http://192.168.1.206:3000/v1"
                 if state:
-                    new_api_info["username"] = state.get("username") or ""
-                    new_api_info["logged_in"] = state.get("logged_in") or bool(state.get("api_key"))
+                    new_api_info["username"] = str(state.get("username") or "")
+                    new_api_info["logged_in"] = bool(state.get("logged_in") or state.get("api_key"))
             except Exception:
                 pass
 
