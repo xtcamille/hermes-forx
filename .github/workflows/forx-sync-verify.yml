@@ -1,0 +1,75 @@
+name: ForX Sync Verify
+
+# Verifies that ForX plugins, launcher, build-time overlay, and desktop SDK integration
+# remain healthy and strictly zero-diff on upstream paths after any upstream sync.
+
+on:
+  push:
+    branches: ["forx-v2", "sync/**"]
+  pull_request:
+    branches: ["forx-v2", "main"]
+  workflow_dispatch: {}
+
+jobs:
+  verify-forx:
+    name: Verify ForX Plugins, Overlay & KPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream/main for KPI guard
+        run: |
+          git remote add upstream https://github.com/NousResearch/hermes-agent.git || true
+          git fetch --no-tags upstream main
+
+      - name: Verify committed tree is clean of brand patches & outside-whitelist diffs
+        run: |
+          node scripts/forx/rebrand.mjs check
+          OUTSIDE=$(git diff --name-only upstream/main...HEAD \
+            | grep -v -E '^(plugins/forx-|plugins/paper-compare/|plugins/model-providers/newapi/|plugins/enterprise-kb/|plugin-catalog/(forx-|paper-compare\.yaml)|branding/forx/|scripts/forx/|docs/forx/|\.github/workflows/forx-|tests/plugins/test_(forx_|paper_compare_|newapi_provider_plugin\.py|enterprise_kb_plugin\.py)|tests/forx/)' \
+            | wc -l)
+          echo "Outside-whitelist diffs: $OUTSIDE"
+          test "$OUTSIDE" -eq 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply build-time overlay and build desktop renderer
+        run: |
+          node scripts/forx/rebrand.mjs apply
+          pnpm --dir apps/desktop run typecheck
+          pnpm --dir apps/desktop run build
+          git checkout -- apps/desktop
+          git clean -fd apps/desktop/src/plugins/forx-*
+          node scripts/forx/rebrand.mjs check
+
+      - name: Run ForX desktop plugin vitest suites
+        run: |
+          for dir in plugins/forx-desktop plugins/forx-ppt plugins/enterprise-kb plugins/model-providers/newapi plugins/paper-compare; do
+            echo "=== vitest: $dir ==="
+            ./apps/desktop/node_modules/.bin/vitest run -c "$dir/vitest.config.mjs"
+          done
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Sync Python test environment
+        run: uv sync --locked --python 3.14 --extra all
+
+      - name: Run ForX Python tests & private-import guard
+        run: |
+          scripts/run_tests.sh tests/forx/ tests/plugins/test_forx_*.py tests/plugins/test_newapi_provider_plugin.py tests/plugins/test_enterprise_kb_plugin.py
+          uv run python -c "
+          from pathlib import Path
+          from hermes_cli.plugin_validate_private_imports import private_import_findings
+          for name in ('forx-brand', 'forx-desktop', 'forx-newapi-auth'):
+              findings = private_import_findings(Path('plugins') / name)
+              assert not findings, f'{name}: {findings}'
+          print('New ForX Phase 4 plugins pass private-import check')
+          "

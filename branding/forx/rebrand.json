@@ -21,9 +21,25 @@
     "name": "forx",
     "productName": "ForX"
   },
+  "winTarget": "nsis",
+  "dmg": {
+    "title": "ForX Installer"
+  },
+  "linux": {
+    "maintainer": "ForX <support@zkjg.com>"
+  },
   "icons": {
     "icon.ico": "icons/icon.ico",
     "icon.icns": "icons/icon.icns",
     "icon.png": "icons/icon.png"
+  },
+  "desktopPlugins": {
+    "forx-desktop": "plugins/forx-desktop/desktop/plugin.js",
+    "forx-ppt": "plugins/forx-ppt/desktop/plugin.js",
+    "forx-publisher": "plugins/forx-publisher/desktop/plugin.js",
+    "forx-context": "plugins/forx-context/desktop/plugin.js",
+    "forx-paper-compare": "plugins/paper-compare/desktop/plugin.js",
+    "forx-enterprise-kb": "plugins/enterprise-kb/desktop/plugin.js",
+    "forx-newapi-auth": "plugins/model-providers/newapi/desktop/plugin.js"
   }
 }

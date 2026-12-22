@@ -1,0 +1,9 @@
+{
+  "name": "forx-newapi-auth",
+  "label": "New API 账号认证",
+  "description": "New API / LatticeCode 登录、状态与注销路由（ForX）。",
+  "icon": "Key",
+  "version": "1.0.0",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}

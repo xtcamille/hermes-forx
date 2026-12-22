@@ -4,14 +4,14 @@
  * A statusbar item showing the signed-in account, with a popover to sign in
  * (username + password + optional portal URL), see the endpoint and models, and
  * log out (which revokes the server session). Every call goes to this plugin's
- * own backend (`ctx.rest` -> /api/plugins/newapi-provider/auth/*); the provider
+ * own backend (`ctx.rest` -> /api/plugins/forx-newapi-auth/auth/*); the provider
  * registration itself lives in the Python half.
  */
 import { Button, Input, Popover, PopoverContent, PopoverTrigger, STATUSBAR_AREAS, Tip, icons } from '@hermes/plugin-sdk'
 import { jsx, jsxs } from 'react/jsx-runtime'
 import { useEffect, useState } from 'react'
 
-const PLUGIN_ID = 'newapi-provider'
+const PLUGIN_ID = 'forx-newapi-auth'
 let ctx = null
 
 const api = (path, opts) => ctx.rest(path, opts)

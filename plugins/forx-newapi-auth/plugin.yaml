@@ -1,0 +1,7 @@
+name: forx-newapi-auth
+kind: standalone
+version: 1.0.0
+description: New API / LatticeCode 账号认证路由挂载壳（ForX）。
+author: ForX
+license: MIT
+tags: [auth, newapi, desktop]

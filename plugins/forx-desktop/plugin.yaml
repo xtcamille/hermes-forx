@@ -1,0 +1,7 @@
+name: forx-desktop
+kind: standalone
+version: 1.0.0
+description: ForX 桌面核心插件（Cupertino 主题、中文补全、引导中心、版本更新检查与离线首启初始化）。
+author: ForX
+license: MIT
+tags: [desktop, theme, i18n, onboarding, updates]

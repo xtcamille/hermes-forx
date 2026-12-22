@@ -1,0 +1,9 @@
+{
+  "name": "forx-desktop",
+  "label": "ForX 桌面中心",
+  "description": "离线首启默认配置与 ForX 状态查询接口。",
+  "icon": "Sparkles",
+  "version": "1.0.0",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}
