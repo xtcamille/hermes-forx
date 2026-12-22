@@ -360,6 +360,34 @@ jobs:
 - 上游 `pm` 安装事务默认为插件工作区准备受管 Python（下载 python-build-standalone）；插件安装类测试天然联网。
 - paper-compare 的 `runtime/node_modules` 需 `npm ci --omit=dev --ignore-scripts`（纯 JS 依赖，5 个包）。
 
+### 8.2 Phase 2 设计（2026-12-22，已定稿，实施中）
+
+**fork 现状**：认证逻辑集中在 fork 独有的新文件（`auth_lattice.py` 967 行、`auth_ragflow.py` 412 行、`free_tiers.py`、`web_routers/enterprise_kb.py`、`tui_gateway/methods_enterprise_kb.py`），另有约 370 行小钩子打进核心（`auth.py`、`runtime_provider.py`、`providers.py`、`anon_auth.py`、`free_tier_bootstrap.py`、`models_reasoning_caps.py`、`model_switch_providers.py`、`web_models.py`、`methods_free_tier.py`、`web_routers/oauth.py`）。
+
+**上游契约**（`providers/base.py::ProviderProfile`，"provider-owned auth / Lane L2 credential seams"）：`auth_type="plugin-defined"`；`auth_handler(action, args)` 接管 `hermes auth add|status|logout|refresh <name>`；`resolve_api_key_secret()`、`runtime_base_url()`、`refresh_runtime_credentials()`、`remove_credential_source()`、`seed_pool_credentials()`；`supported_reasoning_efforts()`、`fetch_models()`/`discover_models()`、`fallback_models`；`missing_credentials_hint()`；`normalize_model_id()`。TUI/桌面 RPC 用 `register_rpc`。
+
+**映射表（核心钩子 → 插件实现）**
+
+| fork 的核心改动 | `plugins/model-providers/newapi/` 中的替代 |
+|---|---|
+| `auth.py::_REGISTRY_ROWS` 的 `latticecode` 行、`providers.py` 的 overlay/别名/标签 | `NewApiProfile(ProviderProfile)`：`name="latticecode"`（保留 id，兼容现有用户 `auth.json`/config）、`aliases`、`display_name="New API"`、`base_url`、`auth_type="plugin-defined"` |
+| `runtime_provider.py::_OAUTH_RUNTIME_PROVIDERS["latticecode"]` | `resolve_api_key_secret()` + `runtime_base_url()`（登录态里的 `inference_base_url`） |
+| `_BESPOKE_STATUS_FUNCTIONS`、`lattice_auth_handler`、`logout_lattice`、`revoke_*` | `auth_handler("status"|"add"|"logout"|"refresh", args)`；注销时吊销 New API 会话并清 `active_provider` |
+| `refresh_lattice_token` | `refresh_runtime_credentials(reason)`（401/过期时重铸） |
+| `models_reasoning_caps.py`、`web_models.py`、`model_switch_providers.py` | `supported_reasoning_efforts()`、`fetch_models()`（`sync_lattice_models_from_server`）、`fallback_models` |
+| `anon_auth.pin_model_for_route`/`route_can_serve_model`（免费层模型策略） | 免费层自动开通已被 fork 关闭（7ed2295f49）；若无匿名身份则策略为空操作。保留 `normalize_model_id` 作为钩子，待确认调用时机 |
+| `methods_free_tier.py` 的 lattice 分支 | `register_rpc("free_tier.status")`（桌面 onboarding 读取） |
+| `auth.py::resolve_provider` 的中文提示 | `missing_credentials_hint()` |
+| `web_routers/oauth.py` 的 `/api/auth/lattice/*` | 插件 `dashboard/plugin_api.py`（`/api/plugins/newapi/auth/*`）；Phase 4 的桌面登录对话框改调此路由 |
+
+`auth_lattice.py` 整体迁入插件的 `newapi_auth.py`，状态继续写 `auth.json`（`hermes_cli.auth` 的 store 助手：读取用 `get_provider_auth_state`，写入用 `_provider_state_transaction`），现有登录态无需迁移。
+
+**企业知识库**：独立插件 `plugins/enterprise-kb/`（保留 id）：`auth_ragflow.py` 原样迁入，`web_routers/enterprise_kb.py` → `dashboard/plugin_api.py`，`methods_enterprise_kb.py` → `register_rpc`。
+
+**FORX_HOME**：`scripts/forx/forx`（bash）与 `forx.cmd`：设置 `HERMES_HOME` 后执行 `hermes`。
+
+**测试**：迁移 fork 的 `tests/hermes_cli/test_lattice_free_tier.py` 等为 `tests/plugins/test_newapi_provider_plugin.py`、`tests/plugins/test_enterprise_kb_plugin.py`；双 `HERMES_HOME` A→B→A（两账号交替登录、注销吊销、数据集隔离）。
+
 ### Phase 0 · 准备与核实（0.5 天）
 
 - 备份：`git bundle create forx-main-$(date +%F).bundle main` 并推送异机。
