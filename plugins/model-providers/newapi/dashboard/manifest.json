@@ -1,0 +1,9 @@
+{
+  "name": "newapi-provider",
+  "label": "New API 账号",
+  "description": "New API / LatticeCode 账号登录、状态与注销（ForX）。",
+  "icon": "Key",
+  "version": "1.0.0",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}

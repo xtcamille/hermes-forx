@@ -1,0 +1,9 @@
+{
+  "name": "enterprise-kb",
+  "label": "企业知识库",
+  "description": "企业知识库（RAGFlow）登录、数据集选择与状态（ForX）。",
+  "icon": "BookOpen",
+  "version": "1.0.0",
+  "tab": { "hidden": true },
+  "api": "plugin_api.py"
+}
