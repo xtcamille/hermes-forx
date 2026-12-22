@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from hermes_cli.auth_constants import AuthError, httpx
+import httpx
+from hermes_cli.auth_constants import AuthError
 from hermes_constants import get_hermes_home
 
 logger = logging.getLogger("plugins.enterprise_kb.auth_ragflow")

@@ -117,7 +117,7 @@ class NewApiProfile(ProviderProfile):
         return [preferred] + [m for m in models if m != preferred] if preferred in models else models
 
     def missing_credentials_hint(self) -> str | None:
-        return "请先登录 New API 平台账号（桌面端登录，或运行 `hermes auth add latticecode`）。"
+        return "No API key configured. 请先登录 New API 平台账号（桌面端登录，或运行 `hermes auth add latticecode`）。"
 
 
 newapi = NewApiProfile(

@@ -171,6 +171,31 @@ def test_analyzer_fleet_overview(tmp_path, monkeypatch):
     assert len(res["heatmap"]) == 56
     assert len(res["sessions"]) >= 2
 
+    # Verify New API state is read via public get_provider_auth_state + config without removed auth_lattice
+    (tmp_path / "auth.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "providers": {
+                    "latticecode": {
+                        "portal_url": "https://api.example.test:9000",
+                        "inference_base_url": "https://api.example.test:9000/v1",
+                        "username": "alice",
+                        "logged_in": True,
+                        "api_key": "sk-test-token",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_with_auth = analyzer.get_fleet_context_overview(days=7)
+    assert res_with_auth["new_api"]["configured"] is True
+    assert res_with_auth["new_api"]["portal_url"] == "https://api.example.test:9000"
+    assert res_with_auth["new_api"]["inference_url"] == "https://api.example.test:9000/v1"
+    assert res_with_auth["new_api"]["username"] == "alice"
+    assert res_with_auth["new_api"]["logged_in"] is True
+
 
 def test_rest_api_endpoints(tmp_path, monkeypatch, api_client):
     """Verify REST API GET /overview, GET /sessions/{id}, and GET /current."""

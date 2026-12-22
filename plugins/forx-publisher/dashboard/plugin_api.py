@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import logging
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -39,14 +40,43 @@ publisher = __import__(
 )
 
 
+@contextmanager
+def _local_profile_scope(profile: Optional[str]):
+    from hermes_constants import (
+        PROFILE_ID_RE,
+        get_default_hermes_root,
+        named_profile_is_live,
+        reset_hermes_home_override,
+        set_hermes_home_override,
+    )
+
+    requested = (profile or "").strip()
+    if not requested or requested.lower() == "current":
+        yield
+        return
+    canon = requested.lower()
+    if canon == "default":
+        target = get_default_hermes_root()
+    else:
+        if not PROFILE_ID_RE.match(canon):
+            raise ValueError(f"Invalid profile name: {requested!r}")
+        target = get_default_hermes_root() / "profiles" / canon
+        if not named_profile_is_live(target):
+            raise KeyError(f"Profile '{requested}' does not exist.")
+    token = set_hermes_home_override(target)
+    try:
+        yield
+    finally:
+        reset_hermes_home_override(token)
+
+
 class ScopedRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
 
         async def scoped(request: Request):
-            from hermes_cli.web_server_profiles import _config_profile_scope
             try:
-                with _config_profile_scope(request.query_params.get("profile")):
+                with _local_profile_scope(request.query_params.get("profile")):
                     return await handler(request)
             except HTTPException:
                 raise

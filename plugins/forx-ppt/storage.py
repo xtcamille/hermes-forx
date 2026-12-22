@@ -35,9 +35,15 @@ class Store:
 
     @contextmanager
     def connection(self):
-        from sqlite_support import open_db
-        with closing(open_db(self.path, db_label="forx-ppt", foreign_keys=True, check_same_thread=False)) as db:
-            db.row_factory = sqlite3.Row
+        from sqlite_support import apply_wal_with_fallback
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.path, timeout=5.0, check_same_thread=False)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=5000")
+        apply_wal_with_fallback(db, db_label="forx-ppt")
+        db.execute("PRAGMA foreign_keys=ON")
+        with closing(db):
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS projects (
                     id TEXT PRIMARY KEY, version INTEGER NOT NULL, cursor INTEGER NOT NULL,

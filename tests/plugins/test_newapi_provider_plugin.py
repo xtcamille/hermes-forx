@@ -538,3 +538,13 @@ class TestDashboardRoutes:
         assert fake_lattice.events[0][:2] == ("logout", "session=alice")
         assert fake_lattice.events[1] == ("login", "bob")
         assert auth.current_lattice_state()["username"] == "bob"
+
+    def test_missing_credentials_hint_matches_desktop_setup_error_pattern(self, plugin):
+        import re
+
+        hint = plugin.newapi.missing_credentials_hint() or ""
+        assert re.search(
+            r"No (?:inference|Hermes|LLM) provider(?: is)? configured|no_provider_configured|set an API key|no API key|is set in config\.yaml but no (?:API key|credentials)",
+            hint,
+            re.IGNORECASE,
+        ), hint

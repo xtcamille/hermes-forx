@@ -11,6 +11,7 @@ import logging
 import re
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -22,7 +23,6 @@ import httpx
 import yaml
 
 from agent.secret_scope import get_secret
-from hermes_cli._subprocess_compat import windows_hide_flags
 from hermes_cli.config import remove_env_value, save_env_value
 from hermes_constants import display_hermes_home
 from hermes_cli.plugin_validate import validate_plugin_dir
@@ -61,7 +61,7 @@ def _run_git_cmd(args: List[str], cwd: Path) -> Tuple[int, str]:
             encoding="utf-8",
             errors="replace",
             timeout=10,
-            creationflags=windows_hide_flags(),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0,
         )
         return proc.returncode, proc.stdout.strip()
     except Exception as exc:
