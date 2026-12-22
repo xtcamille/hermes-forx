@@ -1,0 +1,137 @@
+name: ForX Release Desktop
+
+# Builds the ForX desktop app from this fork with upstream's toolchain and the ForX brand
+# overlay. The committed tree stays identical to upstream/main: the overlay
+# (scripts/forx/rebrand.mjs) stamps apps/desktop in the CI working copy only.
+#
+# Status: scaffold ported from the fork's release-desktop.yml onto upstream's pnpm/Node 26/
+# Python 3.14 build. Every step marked TODO(forx) must be validated on a real runner before
+# the first ForX release (see docs/forx/upstream-sync-implementation.md, Phase 3).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 2.0.0). Empty = apps/desktop/package.json after the overlay."
+        required: false
+      release_notes:
+        description: "Release notes / 功能介绍（可选；默认取 docs/forx/RELEASE_NOTES.md）"
+        required: false
+      publish_release:
+        description: "Create the GitHub Release with the built installers"
+        type: boolean
+        default: true
+  push:
+    tags: ["forx-v*"]
+
+concurrency:
+  group: forx-release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  FORX_FEED_BASE_URL: https://xtcamille.github.io/hermes-forx/releases
+
+jobs:
+  build-desktop:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows
+            runner: windows-2025
+            build_cmd: pnpm run dist:bundled --win msix
+            artifact_glob: |
+              apps/desktop/release/*.msix
+              apps/desktop/release/*.appinstaller
+          - os: macos
+            runner: macos-15
+            build_cmd: pnpm run dist:bundled --mac
+            artifact_glob: |
+              apps/desktop/release/*.dmg
+              apps/desktop/release/*.zip
+              apps/desktop/release/*-mac.yml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Node 26 and pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync the Python backend (locked, every extra)
+        run: uv sync --locked --python 3.14 --extra all
+
+      - name: Stamp the ForX brand onto the working copy
+        run: node scripts/forx/rebrand.mjs apply
+
+      - name: Bump the requested version
+        if: github.event.inputs.version != ''
+        working-directory: apps/desktop
+        run: pnpm version "${{ github.event.inputs.version }}" --no-git-tag-version
+
+      - name: Stage the bundled Python backend
+        working-directory: apps/desktop
+        run: |
+          # TODO(forx): validate on a runner — upstream's payload step wants the prepared build interpreter.
+          echo "HERMES_PYTHON=$(uv run --no-sync python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+          pnpm run payload
+
+      - name: Build the installers
+        working-directory: apps/desktop
+        run: ${{ matrix.build_cmd }}
+        env:
+          # The updater feed the packaged app trusts for its life; ForX publishes its own feed there
+          # (electron-updater layout releases/darwin/<channel>/<channel>-mac.yml). TODO(forx): confirm the
+          # Pages base and the channel layout before the first release.
+          CLOUDFLARE_R2_PUBLIC_URL: ${{ env.FORX_FEED_BASE_URL }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: forx-desktop-${{ matrix.os }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-desktop
+    if: github.ref_type == 'tag' || github.event.inputs.publish_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/forx
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: forx-desktop-*
+          path: release-assets
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ForX ${{ github.ref_name }}
+          body_path: docs/forx/RELEASE_NOTES.md
+          files: |
+            release-assets/*
+          fail_on_unmatched_files: true

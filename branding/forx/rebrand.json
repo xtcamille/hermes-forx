@@ -1,0 +1,29 @@
+{
+  "product": {
+    "display": "ForX",
+    "kebab": "forx",
+    "pascal": "ForX",
+    "appIdPrefix": "com.zkjg.forx",
+    "msixOrg": "Zkjg",
+    "company": "ForX"
+  },
+  "variants": {
+    "light": { "display": "ForX Light", "kebab": "forx-light", "pascal": "ForXLight" },
+    "bundled": { "display": "ForX Agent", "kebab": "forx-bundled", "pascal": "ForXBundled" }
+  },
+  "exe": {
+    "ProductName": "ForX",
+    "FileDescription": "ForX Agent",
+    "CompanyName": "ForX",
+    "LegalCopyright": "Copyright (c) 2026 ForX"
+  },
+  "package": {
+    "name": "forx",
+    "productName": "ForX"
+  },
+  "icons": {
+    "icon.ico": "icons/icon.ico",
+    "icon.icns": "icons/icon.icns",
+    "icon.png": "icons/icon.png"
+  }
+}

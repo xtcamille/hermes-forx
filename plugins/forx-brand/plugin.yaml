@@ -1,0 +1,7 @@
+name: forx-brand
+kind: standalone
+version: 1.0.0
+description: ForX 皮肤与 CLI/TUI 品牌文案（安装 cupertino 皮肤并设为默认）
+author: ForX
+license: MIT
+tags: [branding, theme, skin]
