@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.3 |
+| 文档版本 | v1.4 |
 | 日期 | 2026-12-22 |
-| 状态 | Phase 0–2 已完成；Phase 3 待开始（执行记录见 §8.0–§8.3） |
+| 状态 | Phase 0–3 已完成；Phase 4 待开始（执行记录见 §8.0–§8.4） |
 | 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（`44177ae08f`，2026-12-21） |
 | 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交；干跑合并 405 冲突 |
 | 维护者 | ForX 维护者（本文档随迁移进度更新，见 §12.D 变更记录） |
@@ -124,14 +124,15 @@
 | `plugins/forx-ppt/`、`plugins/forx-publisher/`、`plugins/forx-context/`、`plugins/paper-compare/` | Python + 桌面插件 | 四个 ForX 插件（原样迁移） |
 | `plugins/model-providers/newapi/` | Python 插件 | New API / LatticeCode 推理端点、免费层、模型目录与优先级 |
 | `plugins/enterprise-kb/` | Python 插件 + 桌面路由 | 企业知识库（RAGFlow）登录、数据集选择、`enterprise_kb` 工具集、RPC |
-| `plugins/forx-desktop/`（新建，含 `desktop/plugin.js`） | 桌面插件 | Cupertino 主题、zh 语言包、KB 选择横幅、向导页、更新检查面板、PPT 媒体渲染 |
+| `plugins/forx-brand/` | Python 插件 | cupertino 皮肤 YAML 的安装与默认值 |
+| `plugins/forx-desktop/`（新建，含 `desktop/plugin.js`） | 桌面插件 | Cupertino 桌面主题（`THEMES_AREA`）、zh 语言包、KB 选择横幅、向导页、更新检查面板、PPT 媒体渲染 |
 | `plugin-catalog/forx-*.yaml` | in-tree 目录条目 | forx-ppt / forx-publisher / forx-latex / paper-compare 条目 |
 | `branding/forx/` | 资源 + 配置 | 皮肤 YAML、图标、`rebrand.config.json` |
 | `scripts/forx/` | 脚本 | `rebrand.mjs`（构建期覆盖层）、`forx` 启动器、验收脚本 |
 | `.github/workflows/forx-*.yml` | CI | 发布、冲突雷达、同步验证 |
 | `docs/forx/` | 文档 | 本方案及后续文档 |
 | `tests/plugins/test_forx_*.py`、`tests/plugins/test_paper_compare_*.py`、`tests/plugins/test_newapi_provider_plugin.py`、`tests/plugins/test_enterprise_kb_plugin.py` | 测试 | 插件测试（上游约定：插件测试放 `tests/plugins/`，文件名唯一即无冲突） |
-| `tests/forx/` | 测试 | ForX 自有脚本（启动器）的测试 |
+| `tests/forx/` | 测试 | ForX 自有脚本（启动器、品牌覆盖层）的测试 |
 
 ### 4.2 禁区（不得与上游有差异）
 
@@ -196,10 +197,10 @@
 | A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/model-providers/newapi/`（登录/注销/刷新经 `auth_handler`，路由在 `dashboard/plugin_api.py`） | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | **已迁移-测试绿**（含双 HOME 隔离 2/2；桌面登录对话框改调插件路由待 Phase 4） |
 | A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/enterprise-kb/` | 两个账号的数据集互不可见 | **已迁移-测试绿**（13/13） |
 | A9 | `FORX_HOME` | f9d81da71c(部分) | `scripts/forx/forx`、`forx.cmd`（启动器设 `HERMES_HOME`） | `forx` 与 `HERMES_HOME=... hermes` 行为一致 | **已迁移-测试绿**（Windows 1/1，POSIX 1 项在本机跳过） |
-| A10 | Cupertino 皮肤与默认主题 | b71cb911a1 b393f64df6 | `branding/forx/skins/cupertino.yaml` + 桌面插件 `THEMES_AREA` | `display.skin=cupertino` 三端重绘 | 待迁移 |
-| A11 | 品牌与产品身份：CLI/TUI 文案、logo、图标、窗口标题/AppUserModelId、README、zkjg.com URL、版本号 | 74f62fec2d 873366ec0b e9bb569659 368d921354 02f0e1e086 f950c077b9 df867094b3 4d0180444e a4cb5a6bc8 5394aef19f 7649e8e41e + 全部 `release:`/`bump desktop version` 提交 | 皮肤 `branding` 段 + `scripts/forx/rebrand.mjs` 覆盖层 | 打包产物名称/图标/appId 正确；`git status` 干净 | 待迁移 |
-| A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层 | 一次完整发布成功 | 待迁移 |
-| A13 | ForX 官网与技能中心站点 | 2cc2bc87e8 66dd05bb83 78384ce676 e964dc4afe | 独立仓库（Fumadocs 或任意栈） | 站点上线；fork 内 `website/` 与上游一致 | 待迁移 |
+| A10 | Cupertino 皮肤与默认主题 | b71cb911a1 b393f64df6 | `plugins/forx-brand/skins/cupertino.yaml`（CLI/TUI/桌面基础色）；桌面 `DesktopTheme` 的 `THEMES_AREA` 注册待 Phase 4 | `display.skin=cupertino` 三端重绘 | **已迁移-测试绿**（4/4；皮肤经上游 skin engine 加载验证） |
+| A11 | 品牌与产品身份：CLI/TUI 文案、logo、图标、窗口标题/AppUserModelId、README、zkjg.com URL、版本号 | 74f62fec2d 873366ec0b e9bb569659 368d921354 02f0e1e086 f950c077b9 df867094b3 4d0180444e a4cb5a6bc8 5394aef19f 7649e8e41e + 全部 `release:`/`bump desktop version` 提交 | 皮肤 `branding` 段（agent_name/prompt/welcome）+ `scripts/forx/rebrand.mjs` 覆盖层（appId `com.zkjg.forx.*`、exe 身份、图标、package 名） | 打包产物名称/图标/appId 正确；`git status` 干净 | **已迁移-覆盖层测试绿**（4/4）；打包产物待 Phase 6 |
+| A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层 | 一次完整发布成功 | **脚手架已建**（移植到上游 pnpm/Node 26/Python 3.14；runner 相关步骤标 `TODO(forx)`，待 Actions 验证） |
+| A13 | ForX 官网与技能中心站点 | 2cc2bc87e8 66dd05bb83 78384ce676 e964dc4afe | 独立仓库（Fumadocs 或任意栈） | 站点上线；fork 内 `website/` 与上游一致 | 待迁出（fork 内 `website/` 已与上游一致） |
 | A14 | 桌面 zh 语言包、工具活动本地化 | d8e77a9da9(部分) 及 i18n 系列改动 | 桌面插件 `ctx.i18n.register` | 桌面切换 zh 后 ForX 面板文案正确 | 待迁移 |
 | A15 | forx-ppt 预览读取（MEDIA 文件） | 76f18c396b | `TOOL_MEDIA_RENDERER_AREA` | 生成的 PPT 图片在聊天中可预览 | 待 Phase 4（插件已迁移，渲染器注册待做） |
 
@@ -413,6 +414,26 @@ jobs:
 
 **测试结果（Windows，每文件独立进程）**：newapi provider 33/33 · enterprise-kb 13/13 · 双 HOME 隔离 2/2 · 启动器 1 通过 1 跳过（POSIX）· paper-compare plugin 2/2。另：`test_paper_compare_storage.py` 结果为 1 通过 1 跳过，但运行结束后进程会收到一次伪 `KeyboardInterrupt`（Node 子进程与 Windows 控制台交互，fork 既有现象），本机验证时需单独运行该文件。
 
+### 8.4 Phase 3 执行记录（2026-12-22）
+
+提交 `a9acf0a535`（12 文件，+582）。
+
+| 产出 | 说明 |
+|---|---|
+| `plugins/forx-brand/` | `skins/cupertino.yaml`（浅色 Cupertino：`#f5f5f7` 底、`#0071e3` 蓝、`#af52de` 紫；`branding.agent_name=ForX`）；`register()` 把皮肤装进 `<home>/skins/`，且仅在 `config.yaml` 本身未指定 `display.skin` 时设为默认（合并后的配置永远带上游默认值 `default`，故必须看原始文件） |
+| `scripts/forx/rebrand.mjs` + `branding/forx/rebrand.json` + `branding/forx/icons/` | 构建期覆盖层：`apply` 改写**工作副本**的 `apps/desktop/product-identity.cjs`（variants、appId 前缀、MSIX 组织、cliName）、`scripts/set-exe-identity.mjs`（ProductName/FileDescription/CompanyName/LegalCopyright）、`package.json`（name/productName）并复制图标；幂等；`check` 在已打补丁的树上失败（零差异守卫）。图标从 fork `main` 导出（与上游不同） |
+| `.github/workflows/forx-release-desktop.yml` | 由 fork 的 release workflow 移植到上游工具链：pnpm、Node 26、`uv sync --locked --python 3.14 --extra all`、覆盖层、`pnpm run payload`（需 `HERMES_PYTHON`）、`dist:bundled`；feed 基址 `CLOUDFLARE_R2_PUBLIC_URL=https://xtcamille.github.io/hermes-forx/releases` |
+| `docs/forx/upstream-workflows-disabled.md` | 需在 Actions 页面禁用的上游 workflow 清单 |
+
+**测试**：rebrand 4/4（pristine 通过、apply 后 identity 为 `ForX / com.zkjg.forx.forx / forx`、幂等、真实 checkout 未打补丁）；forx-brand 4/4（皮肤键完整、安装幂等且 skin engine 可加载、未选皮肤时设默认、尊重用户选择）。
+
+**发现与决定**
+
+- 上游桌面 Windows 目标只有 **MSIX**（`win.target: ['msix']`，builder 不接受 `nsis`），带外安装需要代码签名证书；fork 过去发的是未签名 NSIS。这是一个**待决事项**：① 申请证书发 MSIX；② 覆盖层追加 `nsis` 目标补丁（需同时改 builder 的格式白名单）。已记入风险表。
+- 上游桌面身份集中在单一模块 `product-identity.cjs`，覆盖层只改这一个文件（+exe 身份脚本 +package.json +图标）即可；`electron-builder.config.cjs` 全部由它派生。
+- 桌面 `DesktopTheme`（SF 字体、Apple 终端色）需经 `THEMES_AREA` 注册，归 Phase 4 桌面插件。
+- 官网：fork 的 `website/` 定制不再迁入（上游已换 Fumadocs），A13 改为独立仓库。
+
 ### Phase 0 · 准备与核实（0.5 天）
 
 - 备份：`git bundle create forx-main-$(date +%F).bundle main` 并推送异机。
@@ -528,6 +549,7 @@ A 登录 → 对话 → 查看知识库；B 登录 → 对话 → 查看知识�
 | 官网迁出期间链接失效 | 低 | 中 | 先建新站再切 DNS |
 | GitHub 网络不稳影响分析/同步 | 中 | 低 | 镜像/重试；本文 §12.C 命令可离线复用 |
 | 行为差异被用户感知 | 中 | 中 | 双跑 + 内测灰度；保留 `legacy` 分支一键回滚 |
+| 上游 Windows 安装包只有 MSIX，带外安装需代码签名证书；fork 过去发未签名 NSIS | 高 | 高 | 二选一：申请证书发 MSIX；或覆盖层追加 `nsis` 目标补丁（同时改 builder 格式白名单）。发布前必须定（§8.4） |
 
 ---
 
@@ -589,3 +611,4 @@ git diff --name-only upstream/main...forx/main \
 | v1.1 | 2026-12-22 | Phase 0 完成：remote 修复、分支/worktree 建立、§12.C 六项核实并回填 §5/§6.3；新增 §8.0 执行记录 |
 | v1.2 | 2026-12-22 | Phase 1 完成（提交 `6a7605d0a6`）：四插件迁移、存储接口/认证/Windows 适配；矩阵 A1–A5 状态更新；白名单加入插件测试路径；新增 §8.1 执行记录 |
 | v1.3 | 2026-12-22 | Phase 2 完成（提交 `386145967e`）：`model-providers/newapi`、`enterprise-kb`、FORX_HOME 启动器；矩阵 A4/A6/A7/A8/A9 更新；白名单加入 `enterprise-kb`、`tests/forx/`；新增 §8.3 执行记录 |
+| v1.4 | 2026-12-22 | Phase 3 完成（提交 `a9acf0a535`）：`forx-brand` 皮肤插件、品牌覆盖层、发布 workflow 脚手架、workflow 禁用清单；矩阵 A10–A13 更新；新增 §8.4 执行记录 |
