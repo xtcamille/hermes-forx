@@ -454,3 +454,24 @@ def test_slash_handler_conversational_discovery(publisher_module):
     assert "帮我把当前插件发布到社区商店" in help_out
     assert "/publish check" in help_out
 
+
+def test_check_plugin_validates_requires_forx(publisher_module, tmp_path):
+    plugin_dir = tmp_path / "bad-forx-spec"
+    plugin_dir.mkdir()
+    (plugin_dir / "__init__.py").write_text("def register(ctx):\n    pass\n", encoding="utf-8")
+    (plugin_dir / "plugin.yaml").write_text(
+        "name: bad-forx-spec\nversion: 1.0.0\ndescription: Test\nrequires_forx: '>=not-a-version'\n",
+        encoding="utf-8",
+    )
+    bad = publisher_module.check_target(str(plugin_dir), target_type="plugin")
+    assert bad["ok"] is False
+    assert any("requires_forx" in msg for msg in bad["validation"]["failures"])
+
+    (plugin_dir / "plugin.yaml").write_text(
+        "name: bad-forx-spec\nversion: 1.0.0\ndescription: Test\nrequires_forx: '>=0.1.17'\n",
+        encoding="utf-8",
+    )
+    good = publisher_module.check_target(str(plugin_dir), target_type="plugin")
+    assert good["ok"] is True
+    assert good["catalog_preview"]["requires_forx"] == ">=0.1.17"
+

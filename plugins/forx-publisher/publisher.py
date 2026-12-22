@@ -331,6 +331,15 @@ def _check_plugin(target: Path) -> Dict[str, Any]:
         except Exception:
             pass
 
+    forx_spec = str(manifest_data.get("requires_forx") or "").strip()
+    if forx_spec:
+        from hermes_cli.plugin_validate import _requires_hermes_spec_valid
+
+        if _requires_hermes_spec_valid(forx_spec):
+            report.add("requires_forx", True, f"spec {forx_spec!r} parses")
+        else:
+            report.add("requires_forx", False, f"requires_forx spec {forx_spec!r} does not parse")
+
     name = manifest_data.get("name") or target.name
     description = manifest_data.get("description") or ""
     version = str(manifest_data.get("version") or "0.1.0")

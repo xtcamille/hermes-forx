@@ -1,19 +1,23 @@
 name: ForX Release Desktop
 
-# Builds the ForX desktop app from this fork with upstream's toolchain and the ForX brand
-# overlay. The committed tree stays identical to upstream/main: the overlay
-# (scripts/forx/rebrand.mjs) stamps apps/desktop in the CI working copy only.
-#
-# Status: scaffold ported from the fork's release-desktop.yml onto upstream's pnpm/Node 26/
-# Python 3.14 build. Every step marked TODO(forx) must be validated on a real runner before
-# the first ForX release (see docs/forx/upstream-sync-implementation.md, Phase 3).
+# Builds the ForX desktop app from this fork with upstream's toolchain and the ForX build-time
+# overlay (scripts/forx/rebrand.mjs), publishing Windows (NSIS or ZIP fallback) and macOS
+# (DMG/ZIP) installers directly to GitHub Releases. The committed tree stays identical to
+# upstream/main.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 2.0.0). Empty = apps/desktop/package.json after the overlay."
+        description: "Release version (e.g. 2.0.0). Required when publishing from a branch."
         required: false
+      win_target:
+        description: "Windows installer format (nsis or zip)"
+        type: choice
+        default: nsis
+        options:
+          - nsis
+          - zip
       release_notes:
         description: "Release notes / 功能介绍（可选；默认取 docs/forx/RELEASE_NOTES.md）"
         required: false
@@ -32,7 +36,7 @@ permissions:
   contents: write
 
 env:
-  FORX_FEED_BASE_URL: https://xtcamille.github.io/hermes-forx/releases
+  HERMES_BUNDLE_ENV_JSON: '{"HERMES_DATA_DIR_SUFFIX":"-forx","HERMES_DESKTOP_USER_DATA_DIR":""}'
 
 jobs:
   build-desktop:
@@ -44,13 +48,17 @@ jobs:
         include:
           - os: windows
             runner: windows-2025
-            build_cmd: pnpm run dist:bundled --win msix
+            win_target: ${{ github.event.inputs.win_target || 'nsis' }}
+            build_cmd: pnpm run dist:bundled -- --win ${{ github.event.inputs.win_target || 'nsis' }}
             artifact_glob: |
-              apps/desktop/release/*.msix
-              apps/desktop/release/*.appinstaller
+              apps/desktop/release/*.exe
+              apps/desktop/release/*.zip
+              apps/desktop/release/*.blockmap
+              apps/desktop/release/latest.yml
           - os: macos
             runner: macos-15
-            build_cmd: pnpm run dist:bundled --mac
+            win_target: nsis
+            build_cmd: pnpm run dist:bundled -- --mac
             artifact_glob: |
               apps/desktop/release/*.dmg
               apps/desktop/release/*.zip
@@ -75,29 +83,33 @@ jobs:
       - name: Sync the Python backend (locked, every extra)
         run: uv sync --locked --python 3.14 --extra all
 
-      - name: Stamp the ForX brand onto the working copy
+      - name: Resolve release version
+        shell: bash
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ] && [[ "${{ github.ref_name }}" == forx-v* ]]; then
+            VER="${{ github.ref_name }}"
+            VER="${VER#forx-v}"
+          fi
+          echo "FORX_RELEASE_VERSION=$VER" >> "$GITHUB_ENV"
+
+      - name: Stamp the ForX brand & desktop plugins onto the working copy
+        env:
+          FORX_WIN_TARGET: ${{ matrix.win_target }}
         run: node scripts/forx/rebrand.mjs apply
 
-      - name: Bump the requested version
-        if: github.event.inputs.version != ''
+      - name: Bump the requested version in working copy
+        if: env.FORX_RELEASE_VERSION != ''
         working-directory: apps/desktop
-        run: pnpm version "${{ github.event.inputs.version }}" --no-git-tag-version
+        run: node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('package.json','utf8')); p.version=process.env.FORX_RELEASE_VERSION; fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\n');"
 
-      - name: Stage the bundled Python backend
+      - name: Export bundled Python path and build installers
         working-directory: apps/desktop
+        shell: bash
         run: |
-          # TODO(forx): validate on a runner — upstream's payload step wants the prepared build interpreter.
           echo "HERMES_PYTHON=$(uv run --no-sync python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
-          pnpm run payload
-
-      - name: Build the installers
-        working-directory: apps/desktop
-        run: ${{ matrix.build_cmd }}
+          HERMES_PYTHON="$(uv run --no-sync python -c 'import sys; print(sys.executable)')" ${{ matrix.build_cmd }}
         env:
-          # The updater feed the packaged app trusts for its life; ForX publishes its own feed there
-          # (electron-updater layout releases/darwin/<channel>/<channel>-mac.yml). TODO(forx): confirm the
-          # Pages base and the channel layout before the first release.
-          CLOUDFLARE_R2_PUBLIC_URL: ${{ env.FORX_FEED_BASE_URL }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Upload installer artifacts
@@ -110,7 +122,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: build-desktop
-    if: github.ref_type == 'tag' || github.event.inputs.publish_release == 'true'
+    if: github.ref_type == 'tag' || (github.event.inputs.publish_release == 'true' && github.event.inputs.version != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -122,16 +134,30 @@ jobs:
           pattern: forx-desktop-*
           path: release-assets
           merge-multiple: true
-      - name: SHA256SUMS
+      - name: Prepare release notes & tag
+        shell: bash
+        env:
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "RELEASE_TAG=${{ github.ref_name }}" >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=forx-v${INPUT_VERSION#forx-v}" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$INPUT_NOTES" ]; then
+            printf '%s\n' "$INPUT_NOTES" > release-notes.md
+          else
+            cp docs/forx/RELEASE_NOTES.md release-notes.md
+          fi
           cd release-assets
           sha256sum * > SHA256SUMS.txt
       - name: GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: ForX ${{ github.ref_name }}
-          body_path: docs/forx/RELEASE_NOTES.md
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ForX ${{ env.RELEASE_TAG }}
+          body_path: release-notes.md
           files: |
             release-assets/*
           fail_on_unmatched_files: true

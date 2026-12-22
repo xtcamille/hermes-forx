@@ -15,4 +15,13 @@ if [ -z "${HERMES_HOME:-}" ]; then
   fi
   export HERMES_HOME
 fi
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
+BOOTSTRAP="$REPO_ROOT/plugins/forx-brand/bootstrap.py"
+if [ -z "${FORX_SKIP_BOOTSTRAP:-}" ] && [ ! -f "$HERMES_HOME/config.yaml" ] && [ -f "$BOOTSTRAP" ]; then
+  PY=$(command -v python3 || command -v python || true)
+  if [ -n "$PY" ]; then
+    PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c "import importlib.util; s=importlib.util.spec_from_file_location('_b','$BOOTSTRAP'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.ensure_forx_home_defaults()" >/dev/null 2>&1 || true
+  fi
+fi
 exec hermes "$@"

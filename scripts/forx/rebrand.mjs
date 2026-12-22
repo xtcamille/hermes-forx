@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// ForX build-time brand overlay: stamps the ForX identity onto a WORKING COPY of the desktop
-// app before it is packaged, so the committed tree stays byte-identical to upstream/main.
+// ForX build-time brand & plugin overlay: stamps the ForX identity, Windows installer target
+// (NSIS by default, ZIP fallback), and bundled desktop plugins onto a WORKING COPY of
+// apps/desktop before packaging so the committed tree stays identical to upstream/main.
 //
 //   node scripts/forx/rebrand.mjs apply [--root <repo>]   patch apps/desktop in place (idempotent)
 //   node scripts/forx/rebrand.mjs check [--root <repo>]   fail if apps/desktop carries a brand patch
 //
 // The brand pack is branding/forx/rebrand.json; icons come from branding/forx/icons/.
-import { readFileSync, writeFileSync, copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -25,19 +26,33 @@ function fail(message) {
   process.exit(1)
 }
 
-if (mode !== 'apply' && mode !== 'check') fail("usage: rebrand.mjs apply|check [--root <repo>]")
+if (mode !== 'apply' && mode !== 'check') fail('usage: rebrand.mjs apply|check [--root <repo>]')
 if (!existsSync(resolve(brandDir, 'rebrand.json'))) fail(`missing ${resolve(brandDir, 'rebrand.json')}`)
 
 const brand = JSON.parse(readFileSync(resolve(brandDir, 'rebrand.json'), 'utf8'))
 const product = brand.product
+const winTarget = process.env.FORX_WIN_TARGET || brand.winTarget || 'nsis'
+if (!['nsis', 'zip', 'msix'].includes(winTarget)) {
+  fail(`invalid FORX_WIN_TARGET ${winTarget}; expected nsis, zip, or msix`)
+}
+
 const targets = {
   identity: resolve(desktop, 'product-identity.cjs'),
   exe: resolve(desktop, 'scripts/set-exe-identity.mjs'),
   pkg: resolve(desktop, 'package.json'),
+  builder: resolve(desktop, 'electron-builder.config.cjs'),
+  runBuilder: resolve(desktop, 'scripts/run-electron-builder.mjs'),
+  prepTools: resolve(desktop, 'scripts/prepare-packaging-tools.mjs'),
 }
 const iconTargets = Object.entries(brand.icons || {}).map(([name, src]) => [resolve(desktop, 'assets', name), resolve(brandDir, src)])
+const pluginEntries = Object.entries(brand.desktopPlugins || {}).map(([name, relSrc]) => [
+  name,
+  relSrc,
+  resolve(root, relSrc),
+  resolve(desktop, 'src/plugins', name, 'plugin.js'),
+])
 
-const read = (p) => readFileSync(p, 'utf8')
+const read = p => readFileSync(p, 'utf8')
 const once = (text, from, to, label) => {
   const count = text.split(from).length - 1
   if (count !== 1) fail(`${label}: expected exactly one ${JSON.stringify(from)}, found ${count}`)
@@ -45,7 +60,7 @@ const once = (text, from, to, label) => {
 }
 
 const variantsBlock = () => {
-  const v = (entry) => `  ${entry}: { display: '${brand.variants[entry].display}', kebab: '${brand.variants[entry].kebab}', pascal: '${brand.variants[entry].pascal}' }`
+  const v = entry => `  ${entry}: { display: '${brand.variants[entry].display}', kebab: '${brand.variants[entry].kebab}', pascal: '${brand.variants[entry].pascal}' }`
   return ['const variants = {', `  '': { display: '${product.display}', kebab: '${product.kebab}', pascal: '${product.pascal}' },`,
     `${v('light')},`, v('bundled'), '}'].join('\n')
 }
@@ -81,14 +96,53 @@ function patchPackage(text) {
   return JSON.stringify(pkg, null, 2) + '\n'
 }
 
+function patchBuilderConfig(text) {
+  if (brand.dmg?.title) {
+    text = once(text, "title: 'Hermes Agent Installer'", `title: ${JSON.stringify(brand.dmg.title)}`, 'dmg.title')
+  }
+  text = once(text, "target: ['msix']", `target: [${JSON.stringify(winTarget)}]`, 'win.target')
+  if (brand.linux?.maintainer) {
+    text = once(text, "maintainer: 'Nous Research <support@nousresearch.com>'", `maintainer: ${JSON.stringify(brand.linux.maintainer)}`, 'linux.maintainer')
+  }
+  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+}
+
+function patchRunBuilder(text) {
+  text = once(
+    text,
+    "['dmg', 'zip', 'msix', 'AppImage', 'deb', 'rpm']",
+    "['dmg', 'zip', 'nsis', 'msix', 'AppImage', 'deb', 'rpm']",
+    'run-electron-builder formats'
+  )
+  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+}
+
+function patchPrepTools(text) {
+  text = once(
+    text,
+    "['dir', 'msix', 'zip']",
+    "['dir', 'nsis', 'msix', 'zip']",
+    'prepare-packaging-tools supported formats'
+  )
+  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+}
+
+const markerTargets = ['identity', 'exe', 'builder', 'runBuilder', 'prepTools']
+
 if (mode === 'check') {
   const branded = []
   for (const [label, path] of Object.entries(targets)) {
     if (!existsSync(path)) fail(`${label}: ${path} missing`)
-    if (read(path).includes(MARKER)) branded.push(label)
+    if (markerTargets.includes(label) && read(path).includes(MARKER)) branded.push(label)
   }
   for (const [target, source] of iconTargets) {
     if (existsSync(target) && existsSync(source) && readFileSync(target).equals(readFileSync(source))) branded.push(`icon:${dirname(target)}`)
+  }
+  const desktopPluginsDir = resolve(desktop, 'src/plugins')
+  if (existsSync(desktopPluginsDir)) {
+    for (const entry of readdirSync(desktopPluginsDir)) {
+      if (entry.startsWith('forx-')) branded.push(`desktopPlugin:${entry}`)
+    }
   }
   try {
     if (JSON.parse(read(targets.pkg)).name === brand.package.name) branded.push('package.json')
@@ -106,24 +160,50 @@ if (mode === 'check') {
 for (const [label, path] of Object.entries(targets)) {
   if (!existsSync(path)) fail(`${label}: ${path} missing`)
 }
-if ([targets.identity, targets.exe].every((path) => read(path).includes(MARKER))) {
-  console.log(`rebrand: ${desktop} already carries the ${product.display} brand; nothing to do`)
-  process.exit(0)
+
+const filePatchers = [
+  ['identity', patchIdentity],
+  ['exe', patchExe],
+  ['builder', patchBuilderConfig],
+  ['runBuilder', patchRunBuilder],
+  ['prepTools', patchPrepTools],
+]
+
+const alreadyPatched = filePatchers.every(([key]) => read(targets[key]).includes(MARKER))
+if (alreadyPatched) {
+  console.log(`rebrand: ${desktop} already carries the ${product.display} brand; checking plugins/icons`)
+} else {
+  for (const [key, patchFn] of filePatchers) {
+    const file = targets[key]
+    if (!read(file).includes(MARKER)) {
+      writeFileSync(file, patchFn(read(file)))
+    }
+  }
+  const pkg = JSON.parse(read(targets.pkg))
+  if (pkg.name !== brand.package.name || pkg.productName !== brand.package.productName) {
+    writeFileSync(targets.pkg, patchPackage(read(targets.pkg)))
+  }
+  for (const [target, source] of iconTargets) {
+    if (!existsSync(source)) fail(`icon ${source} missing from the brand pack`)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(source, target)
+  }
 }
-writeFileSync(targets.identity, patchIdentity(read(targets.identity)))
-writeFileSync(targets.exe, patchExe(read(targets.exe)))
-const pkg = JSON.parse(read(targets.pkg))
-if (pkg.name !== brand.package.name || pkg.productName !== brand.package.productName) {
-  writeFileSync(targets.pkg, patchPackage(read(targets.pkg)))
+
+let injectedCount = 0
+for (const [name, relSrc, src, dest] of pluginEntries) {
+  if (!existsSync(src)) fail(`desktop plugin source missing: ${relSrc}`)
+  const stamped = `// ${MARKER} injected from ${relSrc} — never commit this state\n` + read(src)
+  if (!existsSync(dest) || read(dest) !== stamped) {
+    mkdirSync(dirname(dest), { recursive: true })
+    writeFileSync(dest, stamped)
+    injectedCount += 1
+  }
 }
-for (const [target, source] of iconTargets) {
-  if (!existsSync(source)) fail(`icon ${source} missing from the brand pack`)
-  mkdirSync(dirname(target), { recursive: true })
-  copyFileSync(source, target)
-}
+
 const syntax = spawnSync(process.execPath, ['--check', targets.identity], { encoding: 'utf8' })
 if (syntax.status !== 0) fail(`patched product-identity.cjs has a syntax error:\n${syntax.stderr}`)
-console.log(`rebrand: applied ${product.display} (${product.appIdPrefix}) to ${desktop}`)
+console.log(`rebrand: applied ${product.display} (${product.appIdPrefix}, win=${winTarget}, plugins=${injectedCount}) to ${desktop}`)
 // Loading the identity needs the repo's scripts/msix-shared.mjs; a partial tree only gets the syntax check.
 if (existsSync(resolve(root, 'scripts/msix-shared.mjs'))) {
   const probe = spawnSync(process.execPath, ['-e', `const id = require(${JSON.stringify(targets.identity)}); console.log(id.displayName, id.appId)`], { encoding: 'utf8' })

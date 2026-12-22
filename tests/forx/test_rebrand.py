@@ -1,5 +1,6 @@
-"""The ForX brand overlay stamps the identity onto a working copy of apps/desktop and never
-needs a committed change: `check` passes on the upstream tree and fails once `apply` ran."""
+"""The ForX brand overlay stamps the identity, Windows installer target, and desktop plugins
+onto a working copy of apps/desktop and never needs a committed change: `check` passes on the
+upstream tree and fails once `apply` ran."""
 from __future__ import annotations
 
 import json
@@ -11,7 +12,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/forx/rebrand.mjs"
-TARGETS = ("apps/desktop/product-identity.cjs", "apps/desktop/scripts/set-exe-identity.mjs", "apps/desktop/package.json")
+TARGETS = (
+    "apps/desktop/product-identity.cjs",
+    "apps/desktop/scripts/set-exe-identity.mjs",
+    "apps/desktop/package.json",
+    "apps/desktop/electron-builder.config.cjs",
+    "apps/desktop/scripts/run-electron-builder.mjs",
+    "apps/desktop/scripts/prepare-packaging-tools.mjs",
+)
 
 
 def _node(mode: str, root: Path) -> subprocess.CompletedProcess:
@@ -21,15 +29,20 @@ def _node(mode: str, root: Path) -> subprocess.CompletedProcess:
 
 @pytest.fixture
 def repo(tmp_path):
-    """A working copy with upstream's identity files and the ForX brand pack."""
+    """A working copy with upstream's identity/builder files, desktop plugin sources, and the ForX brand pack."""
     for rel in TARGETS:
         dest = tmp_path / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, dest)
     # product-identity.cjs reads the MSIX helper; a stub keeps the load probe honest in the partial tree.
-    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts").mkdir(exist_ok=True)
     (tmp_path / "scripts/msix-shared.mjs").write_text("export const channelBuildRequest = () => null\n", encoding="utf-8")
     shutil.copytree(ROOT / "branding/forx", tmp_path / "branding/forx")
+    brand = json.loads((ROOT / "branding/forx/rebrand.json").read_text(encoding="utf-8"))
+    for rel_src in brand["desktopPlugins"].values():
+        src = tmp_path / rel_src
+        src.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel_src, src)
     return tmp_path
 
 
@@ -39,10 +52,10 @@ def test_check_passes_on_the_upstream_tree(repo):
     assert "unbranded" in result.stdout
 
 
-def test_apply_stamps_the_identity_and_check_catches_it(repo):
+def test_apply_stamps_identity_builder_and_desktop_plugins(repo):
     result = _node("apply", repo)
     assert result.returncode == 0, result.stderr
-    assert "ForX (com.zkjg.forx)" in result.stdout
+    assert "ForX (com.zkjg.forx, win=nsis" in result.stdout
     assert "ForX com.zkjg.forx.forx" in result.stdout
 
     identity = repo / "apps/desktop/product-identity.cjs"
@@ -57,6 +70,20 @@ def test_apply_stamps_the_identity_and_check_catches_it(repo):
     assert pkg["name"] == "forx" and pkg["productName"] == "ForX"
     assert (repo / "apps/desktop/assets/icon.ico").read_bytes() == (ROOT / "branding/forx/icons/icon.ico").read_bytes()
 
+    builder = (repo / "apps/desktop/electron-builder.config.cjs").read_text(encoding="utf-8")
+    assert "target: [\"nsis\"]" in builder
+    assert "title: \"ForX Installer\"" in builder
+    assert "maintainer: \"ForX <support@zkjg.com>\"" in builder
+
+    assert "'nsis'" in (repo / "apps/desktop/scripts/run-electron-builder.mjs").read_text(encoding="utf-8")
+    assert "'nsis'" in (repo / "apps/desktop/scripts/prepare-packaging-tools.mjs").read_text(encoding="utf-8")
+
+    brand = json.loads((ROOT / "branding/forx/rebrand.json").read_text(encoding="utf-8"))
+    for name in brand["desktopPlugins"]:
+        injected = repo / "apps/desktop/src/plugins" / name / "plugin.js"
+        assert injected.exists()
+        assert "[forx-rebrand]" in injected.read_text(encoding="utf-8")
+
     # The committed tree must never carry this state.
     check = _node("check", repo)
     assert check.returncode == 1
@@ -68,6 +95,7 @@ def test_apply_is_idempotent(repo):
     again = _node("apply", repo)
     assert again.returncode == 0, again.stderr
     assert "already carries" in again.stdout
+    assert "plugins=0" in again.stdout
 
 
 def test_the_committed_tree_is_unbranded():
