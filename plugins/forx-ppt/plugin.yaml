@@ -1,0 +1,14 @@
+name: forx-ppt
+label: PPT 创作台
+version: 0.2.0
+requires_forx: ">=0.1"
+kind: standalone
+description: Editable PPTX creation with 10 native layouts, Doc-to-Deck conversion, master inheritance and conversational editing.
+author: ForX
+license: MIT
+tags: [productivity, presentations, desktop]
+python_dependencies:
+  - python-pptx>=1.0.2,<2
+  - lxml>=6,<7
+  - XlsxWriter>=3.2,<4
+
