@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.2 |
+| 文档版本 | v1.3 |
 | 日期 | 2026-12-22 |
-| 状态 | Phase 0–1 已完成；Phase 2 进行中（执行记录见 §8.0、§8.1） |
+| 状态 | Phase 0–2 已完成；Phase 3 待开始（执行记录见 §8.0–§8.3） |
 | 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（`44177ae08f`，2026-12-21） |
 | 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交；干跑合并 405 冲突 |
 | 维护者 | ForX 维护者（本文档随迁移进度更新，见 §12.D 变更记录） |
@@ -123,14 +123,15 @@
 |---|---|---|
 | `plugins/forx-ppt/`、`plugins/forx-publisher/`、`plugins/forx-context/`、`plugins/paper-compare/` | Python + 桌面插件 | 四个 ForX 插件（原样迁移） |
 | `plugins/model-providers/newapi/` | Python 插件 | New API / LatticeCode 推理端点、免费层、模型目录与优先级 |
-| `plugins/dashboard_auth/newapi/` | Python 插件 | 登录、token 校验/刷新、注销吊销、企业知识库会话与数据集隔离 |
+| `plugins/enterprise-kb/` | Python 插件 + 桌面路由 | 企业知识库（RAGFlow）登录、数据集选择、`enterprise_kb` 工具集、RPC |
 | `plugins/forx-desktop/`（新建，含 `desktop/plugin.js`） | 桌面插件 | Cupertino 主题、zh 语言包、KB 选择横幅、向导页、更新检查面板、PPT 媒体渲染 |
 | `plugin-catalog/forx-*.yaml` | in-tree 目录条目 | forx-ppt / forx-publisher / forx-latex / paper-compare 条目 |
 | `branding/forx/` | 资源 + 配置 | 皮肤 YAML、图标、`rebrand.config.json` |
 | `scripts/forx/` | 脚本 | `rebrand.mjs`（构建期覆盖层）、`forx` 启动器、验收脚本 |
 | `.github/workflows/forx-*.yml` | CI | 发布、冲突雷达、同步验证 |
 | `docs/forx/` | 文档 | 本方案及后续文档 |
-| `tests/plugins/test_forx_*.py`、`tests/plugins/test_paper_compare_*.py` | 测试 | 四插件的测试（上游约定：插件测试放 `tests/plugins/`，文件名唯一即无冲突） |
+| `tests/plugins/test_forx_*.py`、`tests/plugins/test_paper_compare_*.py`、`tests/plugins/test_newapi_provider_plugin.py`、`tests/plugins/test_enterprise_kb_plugin.py` | 测试 | 插件测试（上游约定：插件测试放 `tests/plugins/`，文件名唯一即无冲突） |
+| `tests/forx/` | 测试 | ForX 自有脚本（启动器）的测试 |
 
 ### 4.2 禁区（不得与上游有差异）
 
@@ -189,12 +190,12 @@
 | A1 | forx-ppt：PPT 工作台（10 布局、演示模式、图表、品牌套件、AI 配图、导出） | 860fe5092e 0b92e7fbe4 53b7fde363 b294783cdc 262d564102 97deac5b90 d85db39fa6 47340c2205 1a79596113 2cfce5a96f f70b8f2684 5c68f183d1 fe32b7a6b4 f0a2e3a587 4342ed4d72 4504476fb6 8f55572706 8d8c0e97e3 8bbc40fa5c | `plugins/forx-ppt/` | 插件测试全绿；桌面面板可打开；导出 pptx/pdf 成功 | **已迁移-测试绿**（2/2；桌面面板待 Phase 4 双跑） |
 | A2 | forx-publisher：对话式插件/技能发布器 + 桌面向导 | 94f4918af1 9ca36504a1 edbb2eb811 cfa833801c fd54ee04bd bcfc07b1aa 0d75d8c3a2 | `plugins/forx-publisher/` | 发布一个测试插件到目录成功 | **已迁移-测试绿**（14/14） |
 | A3 | forx-context：上下文检查/可视化、New API 模型统计 | 05ed8d085d cb9261032d | `plugins/forx-context/` | 面板渲染；统计读取 | **已迁移-测试绿**（6/6，已改用上游存储接口） |
-| A4 | paper-compare：论文对比工作台 | 4e32847e70 86be2e2962 4c319f06b2 3d1b887883 154e76b9ae | `plugins/paper-compare/` | 插件测试全绿 | **已迁移-部分**（5/6 绿；`test_profiles_stream_followups…` 依赖 Phase 2 注册 `latticecode` provider） |
+| A4 | paper-compare：论文对比工作台 | 4e32847e70 86be2e2962 4c319f06b2 3d1b887883 154e76b9ae | `plugins/paper-compare/` | 插件测试全绿 | **已迁移-测试绿**（6/6；Phase 2 注册 provider 后解除阻塞） |
 | A5 | ForX 插件目录条目 + 目录同步 CI | 33b728ef98 e4418f8064 6e6c71ad51 85582662bb da7269f777 0afd6b37e8 | `plugin-catalog/forx-*.yaml`、`.github/workflows/forx-catalog-sync.yml` | `hermes plugins list` 显示四条目；CI 同步成功 | 条目**已迁移**；CI workflow 待 Phase 3 |
-| A6 | New API / LatticeCode 推理 provider：免费层、多模型选择、qwen3.8-27b-5090 优先 | df2924e10f、f9d81da71c(部分)、7ed2295f49(部分) | `plugins/model-providers/newapi/` | 对话请求经 New API 成功；模型列表符合预期 | 待迁移 |
-| A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/dashboard_auth/newapi/` | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | 待迁移 |
-| A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/dashboard_auth/newapi/`（或独立 `enterprise-kb`） | 两个账号的数据集互不可见 | 待迁移 |
-| A9 | `FORX_HOME` | f9d81da71c(部分) | `scripts/forx/forx`（启动器设 `HERMES_HOME`） | `forx` 与 `HERMES_HOME=... hermes` 行为一致 | 待迁移 |
+| A6 | New API / LatticeCode 推理 provider：免费层、多模型选择、qwen3.8-27b-5090 优先 | df2924e10f、f9d81da71c(部分)、7ed2295f49(部分) | `plugins/model-providers/newapi/` | 对话请求经 New API 成功；模型列表符合预期 | **已迁移-测试绿**（33/33；真实对话待 Phase 6 双跑） |
+| A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/model-providers/newapi/`（登录/注销/刷新经 `auth_handler`，路由在 `dashboard/plugin_api.py`） | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | **已迁移-测试绿**（含双 HOME 隔离 2/2；桌面登录对话框改调插件路由待 Phase 4） |
+| A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/enterprise-kb/` | 两个账号的数据集互不可见 | **已迁移-测试绿**（13/13） |
+| A9 | `FORX_HOME` | f9d81da71c(部分) | `scripts/forx/forx`、`forx.cmd`（启动器设 `HERMES_HOME`） | `forx` 与 `HERMES_HOME=... hermes` 行为一致 | **已迁移-测试绿**（Windows 1/1，POSIX 1 项在本机跳过） |
 | A10 | Cupertino 皮肤与默认主题 | b71cb911a1 b393f64df6 | `branding/forx/skins/cupertino.yaml` + 桌面插件 `THEMES_AREA` | `display.skin=cupertino` 三端重绘 | 待迁移 |
 | A11 | 品牌与产品身份：CLI/TUI 文案、logo、图标、窗口标题/AppUserModelId、README、zkjg.com URL、版本号 | 74f62fec2d 873366ec0b e9bb569659 368d921354 02f0e1e086 f950c077b9 df867094b3 4d0180444e a4cb5a6bc8 5394aef19f 7649e8e41e + 全部 `release:`/`bump desktop version` 提交 | 皮肤 `branding` 段 + `scripts/forx/rebrand.mjs` 覆盖层 | 打包产物名称/图标/appId 正确；`git status` 干净 | 待迁移 |
 | A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层 | 一次完整发布成功 | 待迁移 |
@@ -388,6 +389,30 @@ jobs:
 
 **测试**：迁移 fork 的 `tests/hermes_cli/test_lattice_free_tier.py` 等为 `tests/plugins/test_newapi_provider_plugin.py`、`tests/plugins/test_enterprise_kb_plugin.py`；双 `HERMES_HOME` A→B→A（两账号交替登录、注销吊销、数据集隔离）。
 
+### 8.3 Phase 2 执行记录（2026-12-22）
+
+提交 `386145967e`（18 文件，+3,206）。`model-providers/newapi`、`enterprise-kb`、`scripts/forx/forx(.cmd)`、`tests/forx/`。
+
+**关键决策**
+
+| 决策 | 原因 |
+|---|---|
+| provider id 保留 `latticecode` | 现有用户的 `auth.json`（`providers.latticecode`）与 `config.yaml`（`model.provider`）无需迁移 |
+| `auth_type="api_key"` + `env_vars=("LATTICE_API_KEY",)`，而非 `oauth_device_code` | 上游只把**带 env var 的 api_key 插件 profile**镜像进 `PROVIDER_REGISTRY`；OAuth 形态的插件 provider 在辅助客户端路径要求 `create_client` 自带传输（为非 HTTP 协议设计），对 OpenAI 兼容端点不适用 |
+| `resolve_api_key_secret()` 只读存储态，不联网 | 状态列表/选择器会频繁调用；token 失效走 `is_stale_credential_error` + `refresh_runtime_credentials` 的**反应式**刷新 |
+| 不再自动铸造匿名访客身份 | 与 fork 自身方向一致（7ed2295f49 "disable auto-provisioning"）；已有访客身份仍可解析与续期 |
+| 登录/注销/状态路由改到 `/api/plugins/newapi-provider/auth/*` | 插件 `dashboard/plugin_api.py` 由上游在 `/api/plugins/<name>/` 挂载，且已绑定 profile 作用域 |
+| 企业知识库为独立插件 `enterprise-kb` | 与推理 provider 无关；工具集 `enterprise_kb`、RPC `plugin.enterprise-kb.*`、路由 `/api/plugins/enterprise-kb/*` |
+| `FORX_HOME` 由启动器映射为 `HERMES_HOME` | 零改动 `hermes_constants`；`FORX_HOME` > 显式 `HERMES_HOME` > 平台默认（`~/.forx` / macOS `Application Support/forx`） |
+
+**与 fork 的行为差异（已接受，Phase 6 双跑复核）**
+
+- 5 分钟周期性主动换 token 的逻辑未移植（上游无对应接缝）；服务端轮换的 token 会在首次 401 时被反应式采纳。
+- 模型选择器行名固定为 "New API"，不再带 `(用户名)` 后缀。
+- `hermes model` 选 latticecode 时走插件自带的 `model_setup_flow`（未登录先登录，再保留/选择账户模型）。
+
+**测试结果（Windows，每文件独立进程）**：newapi provider 33/33 · enterprise-kb 13/13 · 双 HOME 隔离 2/2 · 启动器 1 通过 1 跳过（POSIX）· paper-compare plugin 2/2。另：`test_paper_compare_storage.py` 结果为 1 通过 1 跳过，但运行结束后进程会收到一次伪 `KeyboardInterrupt`（Node 子进程与 Windows 控制台交互，fork 既有现象），本机验证时需单独运行该文件。
+
 ### Phase 0 · 准备与核实（0.5 天）
 
 - 备份：`git bundle create forx-main-$(date +%F).bundle main` 并推送异机。
@@ -563,3 +588,4 @@ git diff --name-only upstream/main...forx/main \
 | v1.0 | 2026-12-21 | 初稿：现状数据、矩阵（A15/B7/C6）、SOP、阶段计划 |
 | v1.1 | 2026-12-22 | Phase 0 完成：remote 修复、分支/worktree 建立、§12.C 六项核实并回填 §5/§6.3；新增 §8.0 执行记录 |
 | v1.2 | 2026-12-22 | Phase 1 完成（提交 `6a7605d0a6`）：四插件迁移、存储接口/认证/Windows 适配；矩阵 A1–A5 状态更新；白名单加入插件测试路径；新增 §8.1 执行记录 |
+| v1.3 | 2026-12-22 | Phase 2 完成（提交 `386145967e`）：`model-providers/newapi`、`enterprise-kb`、FORX_HOME 启动器；矩阵 A4/A6/A7/A8/A9 更新；白名单加入 `enterprise-kb`、`tests/forx/`；新增 §8.3 执行记录 |
