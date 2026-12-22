@@ -2,18 +2,18 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.4 |
+| 文档版本 | v1.6 |
 | 日期 | 2026-12-22 |
-| 状态 | Phase 0–3 已完成；Phase 4 待开始（执行记录见 §8.0–§8.4） |
+| 状态 | Phase 0–3 已完成；Phase 4 进行中（已提交 `c11ee4fb06`，三大架构拍板已定稿，待按 §8.5 实施收口） |
 | 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（`44177ae08f`，2026-12-21） |
-| 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交；干跑合并 405 冲突 |
-| 维护者 | ForX 维护者（本文档随迁移进度更新，见 §12.D 变更记录） |
+| 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交（上游总计 93,784）；干跑合并 405 冲突 |
+| 维护者 | ForX 维护者（本文档以 `forx-v2` 分支追踪副本为权威版本，变更记录见 §12.D） |
 
 ---
 
 ## 0. 一页摘要
 
-**问题。** hermes-forx 自 2026-09-21 分叉后，上游以约 750 提交/天的速度演进了三个月（+53,506 提交），期间完成了四次结构性重写（会话存储、桌面 onboarding、文档站点、包管理器）。`git merge-tree` 干跑显示一次直接合并会产生 **405 个冲突路径**，其中 383 个落在自定义提交改过的文件上；但自定义改动本身很小（核心文件多为几十行），冲突的真正原因是**上游把这些文件重写了**，不是 ForX 改得太多。
+**问题。** hermes-forx 自 2026-09-21 分叉后，上游以约 750 提交/天的速度演进了三个月（+54,233 提交），期间完成了四次结构性重写（会话存储、桌面 onboarding、文档站点、包管理器）。`git merge-tree` 干跑显示一次直接合并会产生 **405 个冲突路径**，其中 383 个落在自定义提交改过的文件上；但自定义改动本身很小（核心文件多为几十行），冲突的真正原因是**上游把这些文件重写了**，不是 ForX 改得太多。
 
 **方案。** 核心零差异：让 `main` 与 `upstream/main` 在核心路径上完全一致，所有 ForX 差异只存在于四类载体——**插件 / 皮肤 / 构建期覆盖层 / 登记制小补丁**。目标状态是 `git merge --ff-only upstream/main` 永远成功。
 
@@ -37,7 +37,7 @@
 | fork 独有提交 | 135（131 非合并 + 4 PR 合并） |
 | 其中 ForX 自定义 | 117（作者 CamilleZxt / camille）+ 4（brqs，paper-compare） |
 | 其中 cherry-pick 上游修复（保留作者） | 14 |
-| 上游新增提交（截至 2026-12-20） | 53,506（上游总计 93,057） |
+| 上游新增提交（截至 2026-12-21 `44177ae08f`） | 54,233（上游总计 93,784） |
 | fork 侧改动文件 | 1,030 |
 | 上游侧改动文件 | 30,019 |
 | 两侧都改（冲突候选） | 744 |
@@ -45,7 +45,7 @@
 
 ### 1.2 干跑合并的冲突结构
 
-命令：`git merge-tree --write-tree --name-only forx/main origin/main`（git ≥ 2.38）。
+命令：`git merge-tree --write-tree --name-only forx/main upstream/main`（git ≥ 2.38）。
 
 | 类型 | 数量 | 含义 | 处理难度 |
 |---|---|---|---|
@@ -112,6 +112,7 @@
 4. **保留补丁登记制，上限 5 条。** 每条补丁必须有：原因、测试、上游 PR 链接、退出条件。超过 5 条视为方案失败，须回头扩展点化。
 5. **每项功能有验收。** 没有验收项的功能不进矩阵；矩阵没终态不切换。
 6. **旧 main 持续发版。** 迁移在 `forx-v2` 分支进行，切换前用户无感知。
+7. **长期追新护栏。** 业务功能全部留在插件层，禁止绕过 `hermes_cli/data/plugin_api.json` 与 `@hermes/plugin-sdk` 私有导入（由 `plugin_validate_private_imports.py` 守卫）；开箱激活与环境默认优先走上游原生机制（构建期覆盖层注入、`default_plugins`、`HERMES_BUNDLE_ENV_JSON`），并将覆盖层 `apply`/`check` 与桌面构建纳入每周同步验证 CI。
 
 ---
 
@@ -125,9 +126,10 @@
 | `plugins/model-providers/newapi/` | Python 插件 | New API / LatticeCode 推理端点、免费层、模型目录与优先级 |
 | `plugins/enterprise-kb/` | Python 插件 + 桌面路由 | 企业知识库（RAGFlow）登录、数据集选择、`enterprise_kb` 工具集、RPC |
 | `plugins/forx-brand/` | Python 插件 | cupertino 皮肤 YAML 的安装与默认值 |
-| `plugins/forx-desktop/`（新建，含 `desktop/plugin.js`） | 桌面插件 | Cupertino 桌面主题（`THEMES_AREA`）、zh 语言包、KB 选择横幅、向导页、更新检查面板、PPT 媒体渲染 |
-| `plugin-catalog/forx-*.yaml` | in-tree 目录条目 | forx-ppt / forx-publisher / forx-latex / paper-compare 条目 |
-| `branding/forx/` | 资源 + 配置 | 皮肤 YAML、图标、`rebrand.config.json` |
+| `plugins/forx-desktop/`（待建，或由覆盖层从各插件 `desktop/plugin.js` 注入 `apps/desktop/src/plugins/`） | 桌面插件 | Cupertino 桌面主题（`THEMES_AREA`）、zh 全局/局部语言包、向导页、更新检查面板、PPT 媒体渲染（知识库选择器与 New API 账号入口已分别置于 `plugins/enterprise-kb/desktop/` 与 `plugins/model-providers/newapi/desktop/`） |
+| `plugins/forx-newapi-auth/`（一级路由壳，或上游 PR 合入前的过渡载体） | Dashboard API | 将 New API 登录/注销/状态路由挂载到 `/api/plugins/newapi-provider/auth/*`（因上游 `web_server_dashboard.py` 不扫描 `plugins/model-providers/*`） |
+| `plugin-catalog/forx-*.yaml`、`plugin-catalog/paper-compare.yaml` | in-tree 目录条目 | forx-ppt / forx-publisher / forx-context / forx-latex / paper-compare 条目 |
+| `branding/forx/` | 资源 + 配置 | 皮肤 YAML、图标、`rebrand.json` |
 | `scripts/forx/` | 脚本 | `rebrand.mjs`（构建期覆盖层）、`forx` 启动器、验收脚本 |
 | `.github/workflows/forx-*.yml` | CI | 发布、冲突雷达、同步验证 |
 | `docs/forx/` | 文档 | 本方案及后续文档 |
@@ -153,28 +155,30 @@
 
 ## 5. 上游扩展点核实清单
 
-状态说明：✅ 已核实（2026-12-21 对 `origin/main` 53a00ef795）· ⚠️ 待核实（核实命令见 §12.C）· ❌ 无此能力
+状态说明：✅ 已核实（2026-12-21 对 `upstream/main` `44177ae08f`）· ⚠️ 待核实（核实命令见 §12.C）· ❌ 无此能力
 
 | 扩展点 | 用途 | 状态 | 证据 |
 |---|---|---|---|
-| `plugins/model-providers/<name>/` | 推理 provider | ✅ | 上游 39 个同类（`ai-gateway`、`qwen-oauth`、`custom`…） |
+| `plugins/model-providers/<name>/` | 推理 provider | ✅ | 上游 39 个同类（`ai-gateway`、`qwen-oauth`、`custom`…）；注意其 `dashboard/plugin_api.py` 不会被 `web_server_dashboard.py` 自动扫描 |
 | `plugins/dashboard_auth/<name>/` + `hermes_cli/dashboard_auth/registry.py` | 登录/会话 provider | ✅ | 上游 `basic`、`drain`、`nous`、`self_hosted`、`session_token` |
 | 皮肤 `hermes_cli/skin_engine.py`，`<home>/skins/*.yaml` | 一份 YAML 同时着色 CLI/TUI/桌面；含 `branding.agent_name/welcome/goodbye/help_header` | ✅ | `skills/.../references/themes.md` |
 | 桌面插件 SDK `@hermes/plugin-sdk`（`apps/desktop/src/sdk/`） | panes、statusbar、titlebar、routes 整页、侧栏导航、命令面板、快捷键、transcript 指令、themes、i18n | ✅ | `skills/.../references/desktop-plugins.md`；上游内置 `hello-runtime`、`hermes-bots`、`kanban`、`radio` |
-| `composer.top` 贡献区 | composer 上方横幅，带 `useComposerSession` | ✅ | `apps/desktop/src/sdk/areas.ts` |
-| `TOOL_MEDIA_RENDERER_AREA` | 插件自定义自己工具产出的 `MEDIA:` 文件渲染 | ✅ | 同上（对应 forx-ppt 预览读取 76f18c396b） |
+| `COMPOSER_AREAS`（`top`、`leading`、`actions`、`bottom`、`underside`、`middleware` 等 11 个区） | composer 上方横幅、`+` 旁前导控件、发送旁工具栏、发送中间件，带 `useComposerSession` | ✅ | `apps/desktop/src/app/chat/composer/contrib.ts`、`apps/desktop/src/sdk/index.ts`（`enterprise-kb` 已用 `COMPOSER_AREAS.leading`） |
+| `TOOL_MEDIA_RENDERER_AREA` | 插件自定义自己工具产出的 `MEDIA:` 文件渲染 | ✅ | `apps/desktop/src/sdk/areas.ts`（对应 forx-ppt 预览读取 76f18c396b） |
 | `CHAT_OVERLAY_AREA`、`KANBAN_CARD_AREAS` | 聊天覆盖层、看板卡片徽标 | ✅ | 同上 |
-| `ctx.i18n.register` | 插件自带语言包 | ✅ | desktop-plugins.md |
+| `ctx.i18n.register` 与 `ctx.i18n.registerAppLocale`（`host.i18n.registerAppLocale`） | 插件局部语言包 + 整端 UI 语言包扩展 | ✅ | `apps/desktop/src/sdk/i18n.ts`、`sdk/index.ts`（全局 zh 补全用 `registerAppLocale`，插件文案用 `ctx.i18n.register`） |
 | `hermes plugins install / update / update-all / remove / check-updates / adopt` | 插件管理 CLI | ✅ | `hermes_cli/plugins_cmd.py` |
 | 技能 deep link 安装 | 一键安装技能 | ✅ | `apps/desktop/src/store/skill-deeplink-install.ts` |
 | cron 收件箱 | `cron/inbox.py` | ✅ | 上游 2026-11-30 仍在演进 |
 | 桌面更新器 `apps/desktop/electron/app-updater.ts` + `apps/desktop/update-feed.cjs` | 应用更新 | ✅ | feed 基址由**构建期 CI 变量** `CLOUDFLARE_R2_PUBLIC_URL` 写入 `app-update.yml`；布局 `releases/darwin/<channel>/<channel>-mac.yml`（单一 origin，无镜像回退） |
 | 首次运行流程 `apps/desktop/src/components/onboarding/first-run/*` | 首启向导 | ⚠️ 部分 | 核心驱动的对话式 onboarding（`onboarding.start` RPC；`$setupGuideOnboarding` 随"重构界面"开关）；插件可贡献面板（`adoptContributedPanes`），**不可贡献 onboarding 步骤** |
-| `sdk/composer.ts` → `composerHost` | 读/写 composer 草稿、插入文本、代为发送 | ✅ | `getDraft/setDraft/insertText/send`；**无工具栏控件槽** |
+| `sdk/composer.ts` → `composerHost` | 读/写 composer 草稿、插入文本、代为发送 | ✅ | `getDraft/setDraft/insertText/send`（工具栏与 `+` 旁控件槽由 `COMPOSER_AREAS.leading/actions` 提供） |
 | 插件安装钩子 | ForX SDK/引擎版本校验 | ❌ 无 pre-install | `hermes_cli/plugins.py` 60 个 `register_*` 钩子中无安装钩子；相关可用：`register_catalog`、`register_skill_catalog`、`register_plugin_override_policy`、`register_hook`（通用） |
 | 后端 locale 钩子 `register_locale` / `register_locale_dir` / `register_declared_locales` | 插件自带 CLI/Web 语言包 | ✅ | `hermes_cli/plugins.py` |
 | 桌面端插件卸载 `apps/desktop/src/app/capabilities/plugins/plugin-uninstall.ts` | 卸载 UI | ✅ | `runAgentPluginUninstall` |
 | cron 收件箱 UI | 收件箱列表 / 未读 | ✅ | `gateway/session_inbox.py` 列表与标记已读 RPC，所有客户端共享；桌面 cron 编辑器有 `catch-up-field.tsx`（错过策略）与 `run-control`（停止） |
+| 捆绑插件发现与默认激活 | `plugins/` 内建插件开箱生效 | ⚠️ 有约束 | `hermes_cli/plugins_discovery.py` 对 `kind: standalone`（即使 `source=="bundled"`）要求 `plugins.enabled` opt-in；`apps/desktop` 仅随包自动加载 `apps/desktop/src/plugins/*/plugin.{js,ts,tsx}`（不扫仓库 `plugins/*/desktop/plugin.js`）；后端 `web_server_dashboard.py` 仅自动挂载一级 `bundled` 目录插件的 `plugin_api.py`（不扫 `model-providers/*`）。已定稿走**构建期随包离线注入 + 本地初始化启用**，不依赖首启联网 `default_plugins` |
+| 构建期环境注入 `apps/desktop/scripts/bundle-env.mjs` | 桌面端非秘密默认环境变量（数据目录隔离等） | ✅ | 支持 `HERMES_BUNDLE_ENV_JSON` 注入 `HERMES_HOME`、`HERMES_DATA_DIR_SUFFIX`、`HERMES_DESKTOP_USER_DATA_DIR` 等，无需修改 `hermes_constants.py` |
 | 插件目录源 URL | 指向 ForX 目录站 | ❌ 硬编码 `LIVE_CATALOG_URLS` + 域名白名单 | `hermes_cli/plugin_catalog.py` |
 | Web 仪表盘插件系统 | `web/` 页面扩展 | ❌（预期无） | — |
 
@@ -194,14 +198,14 @@
 | A4 | paper-compare：论文对比工作台 | 4e32847e70 86be2e2962 4c319f06b2 3d1b887883 154e76b9ae | `plugins/paper-compare/` | 插件测试全绿 | **已迁移-测试绿**（6/6；Phase 2 注册 provider 后解除阻塞） |
 | A5 | ForX 插件目录条目 + 目录同步 CI | 33b728ef98 e4418f8064 6e6c71ad51 85582662bb da7269f777 0afd6b37e8 | `plugin-catalog/forx-*.yaml`、`.github/workflows/forx-catalog-sync.yml` | `hermes plugins list` 显示四条目；CI 同步成功 | 条目**已迁移**；CI workflow 待 Phase 3 |
 | A6 | New API / LatticeCode 推理 provider：免费层、多模型选择、qwen3.8-27b-5090 优先 | df2924e10f、f9d81da71c(部分)、7ed2295f49(部分) | `plugins/model-providers/newapi/` | 对话请求经 New API 成功；模型列表符合预期 | **已迁移-测试绿**（33/33；真实对话待 Phase 6 双跑） |
-| A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/model-providers/newapi/`（登录/注销/刷新经 `auth_handler`，路由在 `dashboard/plugin_api.py`） | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | **已迁移-测试绿**（含双 HOME 隔离 2/2；桌面登录对话框改调插件路由待 Phase 4） |
-| A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/enterprise-kb/` | 两个账号的数据集互不可见 | **已迁移-测试绿**（13/13） |
-| A9 | `FORX_HOME` | f9d81da71c(部分) | `scripts/forx/forx`、`forx.cmd`（启动器设 `HERMES_HOME`） | `forx` 与 `HERMES_HOME=... hermes` 行为一致 | **已迁移-测试绿**（Windows 1/1，POSIX 1 项在本机跳过） |
-| A10 | Cupertino 皮肤与默认主题 | b71cb911a1 b393f64df6 | `plugins/forx-brand/skins/cupertino.yaml`（CLI/TUI/桌面基础色）；桌面 `DesktopTheme` 的 `THEMES_AREA` 注册待 Phase 4 | `display.skin=cupertino` 三端重绘 | **已迁移-测试绿**（4/4；皮肤经上游 skin engine 加载验证） |
-| A11 | 品牌与产品身份：CLI/TUI 文案、logo、图标、窗口标题/AppUserModelId、README、zkjg.com URL、版本号 | 74f62fec2d 873366ec0b e9bb569659 368d921354 02f0e1e086 f950c077b9 df867094b3 4d0180444e a4cb5a6bc8 5394aef19f 7649e8e41e + 全部 `release:`/`bump desktop version` 提交 | 皮肤 `branding` 段（agent_name/prompt/welcome）+ `scripts/forx/rebrand.mjs` 覆盖层（appId `com.zkjg.forx.*`、exe 身份、图标、package 名） | 打包产物名称/图标/appId 正确；`git status` 干净 | **已迁移-覆盖层测试绿**（4/4）；打包产物待 Phase 6 |
-| A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层 | 一次完整发布成功 | **脚手架已建**（移植到上游 pnpm/Node 26/Python 3.14；runner 相关步骤标 `TODO(forx)`，待 Actions 验证） |
+| A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/model-providers/newapi/`（登录/注销/刷新经 `auth_handler`，路由 `/api/plugins/newapi-provider/auth/*`，桌面端 `desktop/plugin.js`） | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | **已迁移-测试绿**（Python + 双 HOME 隔离 2/2；桌面半边已提交 `c11ee4fb06` 且 vitest 绿；待解决真实服务下二级目录 `plugin_api.py` 挂载） |
+| A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/enterprise-kb/`（含 `desktop/plugin.js`） | 两个账号的数据集互不可见 | **已迁移-测试绿**（13/13；桌面半边已提交 `c11ee4fb06` 且 vitest 绿；待按 §8.5 接入随包离线注入与本地初始化激活） |
+| A9 | `FORX_HOME` | f9d81da71c(部分) | `scripts/forx/forx`、`forx.cmd`（启动器设 `HERMES_HOME`）；桌面直启经 `HERMES_BUNDLE_ENV_JSON` | `forx` 与 `HERMES_HOME=... hermes` 行为一致；桌面双击直启亦使用 `.forx` / `forx` 后缀 | **CLI 已迁移-测试绿**（Windows 1/1，POSIX 1 项在本机跳过）；桌面直启待在打包参数接入 `bundle-env` |
+| A10 | Cupertino 皮肤与默认主题 | b71cb911a1 b393f64df6 | `plugins/forx-brand/skins/cupertino.yaml`（CLI/TUI/桌面基础色）；桌面 `DesktopTheme` 的 `THEMES_AREA` 注册归 Phase 4；离线默认启用由本地初始化完成 | `display.skin=cupertino` 三端重绘 | **已迁移-测试绿**（4/4；皮肤经上游 skin engine 加载验证；开箱启用待按 §8.5 落地） |
+| A11 | 品牌与产品身份：CLI/TUI 文案、logo、图标、窗口标题/AppUserModelId、README、zkjg.com URL、版本号 | 74f62fec2d 873366ec0b e9bb569659 368d921354 02f0e1e086 f950c077b9 df867094b3 4d0180444e a4cb5a6bc8 5394aef19f 7649e8e41e + 全部 `release:`/`bump desktop version` 提交 | 皮肤 `branding` 段（agent_name/prompt/welcome）+ `scripts/forx/rebrand.mjs` 覆盖层（appId `com.zkjg.forx.*`、exe 身份、图标、package 名、NSIS 目标） | 打包产物名称/图标/appId 正确；`git status` 干净 | **已迁移-覆盖层测试绿**（4/4）；待补全 `rebrand.mjs`（NSIS/ZIP 目标、`dmg.*`、桌面插件注入、tag 版本同步），打包产物待 Phase 6 |
+| A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层（Windows NSIS / ZIP 保底 + macOS DMG/ZIP → GitHub Releases） | 一次完整发布成功 | **脚手架已建（已定稿方案，待修 workflow）**：改为纯 GitHub Releases 分发（移除 `.appinstaller` 与 Pages feed 依赖），补齐 `HERMES_BUNDLE_ENV_JSON`、去除重复 `payload`、补 `RELEASE_NOTES.md` 后上 runner 验证 |
 | A13 | ForX 官网与技能中心站点 | 2cc2bc87e8 66dd05bb83 78384ce676 e964dc4afe | 独立仓库（Fumadocs 或任意栈） | 站点上线；fork 内 `website/` 与上游一致 | 待迁出（fork 内 `website/` 已与上游一致） |
-| A14 | 桌面 zh 语言包、工具活动本地化 | d8e77a9da9(部分) 及 i18n 系列改动 | 桌面插件 `ctx.i18n.register` | 桌面切换 zh 后 ForX 面板文案正确 | 待迁移 |
+| A14 | 桌面 zh 语言包、工具活动本地化 | d8e77a9da9(部分) 及 i18n 系列改动 | 桌面插件 `ctx.i18n.registerAppLocale`（全局补全）+ `ctx.i18n.register`（插件面板） | 桌面切换 zh 后界面与 ForX 面板文案正确 | 待迁移 |
 | A15 | forx-ppt 预览读取（MEDIA 文件） | 76f18c396b | `TOOL_MEDIA_RENDERER_AREA` | 生成的 PPT 图片在聊天中可预览 | 待 Phase 4（插件已迁移，渲染器注册待做） |
 
 ### 6.2 B 类：由上游替代、走上游 PR、或直接删除（7 组）
@@ -218,16 +222,16 @@
 
 ### 6.3 C 类：需要维护者取舍（6 组）
 
-每项给出选项与**建议**；"待核实"项在 Phase 0 完成核实后再定稿。
+每项给出选项、建议与当前状态；终态必须在切换前确定（§2.3 S3）。
 
-| 编号 | 功能 | 涉及提交 | 缺口 | 选项 | 建议 |
-|---|---|---|---|---|---|
-| C1 | Composer 内嵌知识库选择器 | ee946bbab3 及 `kb-picker-popover.tsx` 系列 | `composer.top` 横幅区 ✅、`composerHost` 读写草稿 ✅；**工具栏控件槽 ❌** | ① `composer.top` 横幅 + 弹层（零差异；选择器从工具栏内移到 composer 上方）② 上游提工具栏槽 PR ③ 登记补丁 | **①（已核实可行）**，并提 ② 作为改进 |
-| C2 | 自动更新：GitHub Releases 检查与安装器接管、Gitea 镜像回退、自定义更新 API | 6616a030f1 3ad6fc47d6 7b7f744b70 | feed 基址构建期注入 ✅（`CLOUDFLARE_R2_PUBLIC_URL`）；**单一 origin，无镜像回退 ❌** | ① 用上游更新器 + ForX 自建 feed（release workflow 按 electron-updater 布局发布 yml 与产物）② 仅保留"检查 + 跳转下载"面板 ③ 登记补丁保留 Gitea 回退 | **①**，放弃 Gitea 回退 |
-| C3 | 首次启动自动弹出向导（微信扫码、依赖安装） | 54197d80cc | 向导页/面板 ✅；不可贡献 onboarding 步骤 ❌；上游对话式 onboarding 会并存 | ① 插件页 + 侧栏入口 + 首次运行横幅面板（零差异）② 登记补丁接管 onboarding 流程 ③ 放弃向导，改为文档 | **①**；Phase 4 先核实上游 onboarding 在无 Nous 免费层时的表现，再决定是否需 ② |
-| C4 | 替换 pin 前校验引擎与 ForX SDK 要求 | 88fd0b6859 | 无安装钩子 ❌ | ① forx-publisher 发布时校验 + 插件 `register()` 自检 ② 上游提 pre-install hook PR ③ 登记补丁 | **①（已核实可行）** |
-| C5 | Web 仪表盘品牌与收件箱页 | 4d0180444e(部分) 053077dfeb(部分) | `web/` 无插件系统 ❌ | ① 标题/图标走覆盖层，页面接受上游样式 ② 登记补丁 | **①** |
-| C6 | 技能中心 / 插件目录源指向 ForX GitHub Pages | 6b0175bee3 | 目录 URL 硬编码 ❌ | ① ForX 条目留 in-tree YAML，上游 live 目录照常 ② 上游提"可配置目录镜像"PR ③ 登记补丁 | **①**，并提 ② |
+| 编号 | 功能 | 涉及提交 | 缺口/现状 | 选项 | 建议 | 状态 |
+|---|---|---|---|---|---|---|
+| C1 | Composer 内嵌知识库选择器 | ee946bbab3 及 `kb-picker-popover.tsx` 系列 | `COMPOSER_AREAS.leading` ✅（`+` 旁原生控件槽，Phase 4 `c11ee4fb06` 已直接还原原位） | ① 使用 `COMPOSER_AREAS.leading`（零差异，原位还原）② 改放 `composer.top` 横幅 | **①（已在代码落地）** | **已迁移-待打包注入验证**（vitest 绿） |
+| C2 | 自动更新：GitHub Releases 检查与安装器接管、Gitea 镜像回退、自定义更新 API | 6616a030f1 3ad6fc47d6 7b7f744b70 | feed 基址构建期注入 ✅（`CLOUDFLARE_R2_PUBLIC_URL`）；Windows 走 NSIS/ZIP 且无 R2/OSS 存储 | ① 配 R2/OSS 后启用原生更新器 ② GitHub Releases 分发 + 插件内"检查更新与跳转下载（含加速入口）"面板 ③ 登记补丁保留 Gitea 回退 | **②（已定稿）**；放弃 Pages/Gitea；未来上 R2/OSS 时平滑升级为 ① | **已定稿-待在 Phase 4 实现** |
+| C3 | 首次启动自动弹出向导（微信扫码、依赖安装） | 54197d80cc | 向导页/面板 ✅；不可贡献 onboarding 步骤 ❌；上游对话式 onboarding 会并存 | ① 插件页 + 侧栏入口 + 首次运行横幅面板（零差异）② 登记补丁接管 onboarding 流程 ③ 放弃向导，改为文档 | **①**；Phase 4 先核实上游 onboarding 在无 Nous 免费层时的表现，再决定是否需 ② | **待定稿** |
+| C4 | 替换 pin 前校验引擎与 ForX SDK 要求 | 88fd0b6859 | 无安装钩子 ❌ | ① forx-publisher 发布时校验 + 插件 `register()` 自检 ② 上游提 pre-install hook PR ③ 登记补丁 | **①（已核实可行）** | **待在 Phase 4 实现** |
+| C5 | Web 仪表盘品牌与收件箱页 | 4d0180444e(部分) 053077dfeb(部分) | `web/` 无插件系统 ❌ | ① 标题/图标走覆盖层，页面接受上游样式 ② 登记补丁 | **①** | **待在 Phase 4 实现** |
+| C6 | 技能中心 / 插件目录源指向 ForX GitHub Pages | 6b0175bee3 | 目录 URL 硬编码 ❌ | ① ForX 条目留 in-tree YAML，上游 live 目录照常 ② 上游提"可配置目录镜像"PR ③ 登记补丁 | **①**，并提 ② | **待定稿** |
 
 ---
 
@@ -285,8 +289,12 @@ git push origin main
 
 ### 7.5 CI 策略
 
-- **上游 workflow**：文件保持与上游一致，在 GitHub Actions 页面对每个 workflow 执行 *Disable workflow*（零文件差异）。需在 Phase 0 列出清单并逐个禁用。
+- **上游 workflow**：文件保持与上游一致，在 GitHub Actions 页面对每个 workflow 执行 *Disable workflow*（零文件差异）。已在 `docs/forx/upstream-workflows-disabled.md` 列出清单，须在切换前逐个禁用打勾。
 - **ForX workflow**：只使用 `forx-` 前缀：`forx-release-desktop.yml`、`forx-catalog-sync.yml`、`forx-upstream-radar.yml`、`forx-sync-verify.yml`。
+- **同步验证门禁（`forx-sync-verify.yml`）**：每次追新 PR 或插件改动时必须通过：
+  1. `plugin_validate_private_imports.py` 私有导入守卫（确保插件未跨过 `plugin_api.json` 边界）；
+  2. `node scripts/forx/rebrand.mjs apply` → `apps/desktop` `typecheck` / `build` / `vitest` → 恢复工作区并跑 `rebrand.mjs check`（确保覆盖层与最新上游代码及 `@hermes/plugin-sdk` 保持兼容）；
+  3. ForX 插件 Python 测试（`tests/plugins/`、`tests/forx/`）与桌面端 vitest（`plugins/*/tests-ui`）。
 - **冲突雷达**（每日，示例）：
 
 ```yaml
@@ -314,7 +322,8 @@ jobs:
               --body "Conflicted paths (merge-tree dry run):" --body-file radar.txt \
               --label upstream-sync || true
           fi
-        env: { GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} } }
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
 ---
@@ -380,7 +389,7 @@ jobs:
 | `anon_auth.pin_model_for_route`/`route_can_serve_model`（免费层模型策略） | 免费层自动开通已被 fork 关闭（7ed2295f49）；若无匿名身份则策略为空操作。保留 `normalize_model_id` 作为钩子，待确认调用时机 |
 | `methods_free_tier.py` 的 lattice 分支 | `register_rpc("free_tier.status")`（桌面 onboarding 读取） |
 | `auth.py::resolve_provider` 的中文提示 | `missing_credentials_hint()` |
-| `web_routers/oauth.py` 的 `/api/auth/lattice/*` | 插件 `dashboard/plugin_api.py`（`/api/plugins/newapi/auth/*`）；Phase 4 的桌面登录对话框改调此路由 |
+| `web_routers/oauth.py` 的 `/api/auth/lattice/*` | 插件 `dashboard/plugin_api.py`（`/api/plugins/newapi-provider/auth/*`）；Phase 4 的桌面登录对话框改调此路由 |
 
 `auth_lattice.py` 整体迁入插件的 `newapi_auth.py`，状态继续写 `auth.json`（`hermes_cli.auth` 的 store 助手：读取用 `get_provider_auth_state`，写入用 `_provider_state_transaction`），现有登录态无需迁移。
 
@@ -429,10 +438,31 @@ jobs:
 
 **发现与决定**
 
-- 上游桌面 Windows 目标只有 **MSIX**（`win.target: ['msix']`，builder 不接受 `nsis`），带外安装需要代码签名证书；fork 过去发的是未签名 NSIS。这是一个**待决事项**：① 申请证书发 MSIX；② 覆盖层追加 `nsis` 目标补丁（需同时改 builder 的格式白名单）。已记入风险表。
+- 上游桌面 Windows 目标只有 **MSIX**（`win.target: ['msix']`，builder 格式白名单只含 `dir`/`msix`/`zip`），带外安装需要受信任签名证书（且最低要求 Win11 22H2）；fork 过去发的是未签名 NSIS。**已定稿（v1.6）**：近期在 `rebrand.mjs` 覆盖层将 Windows 目标改为 **`nsis`**（若上游 `prepared-packaging` 隔离器阻断 NSIS 工具链，则以原生支持的 **`zip`** 便携包保底），暂不上未签名 MSIX；未来购置签名证书后再切回 MSIX。
 - 上游桌面身份集中在单一模块 `product-identity.cjs`，覆盖层只改这一个文件（+exe 身份脚本 +package.json +图标）即可；`electron-builder.config.cjs` 全部由它派生。
 - 桌面 `DesktopTheme`（SF 字体、Apple 终端色）需经 `THEMES_AREA` 注册，归 Phase 4 桌面插件。
 - 官网：fork 的 `website/` 定制不再迁入（上游已换 Fumadocs），A13 改为独立仓库。
+
+### 8.5 Phase 4 执行记录与已识别收口项（2026-12-22，进行中）
+
+已提交 `c11ee4fb06`（8 文件，+605）：
+
+| 产出 | 说明 |
+|---|---|
+| `plugins/enterprise-kb/desktop/plugin.js` | 用上游原生 `COMPOSER_AREAS.leading` 在 `+` 旁原位还原知识库选择器（账号、会话数据集勾选、刷新、个人账号登录），全部请求经 `ctx.rest` 走 `/api/plugins/enterprise-kb/*`；随附 `tests-ui/picker.test.js` |
+| `plugins/model-providers/newapi/desktop/plugin.js` | 状态栏账号条目 + 登录/切换/注销弹窗，经 `ctx.rest` 走 `/api/plugins/newapi-provider/auth/*`；随附 `tests-ui/account.test.js` |
+
+**审查新发现的 Phase 4 收口项（v1.6 已定稿技术路线，未落地前不允许切 `main`）：**
+
+1. **后端路由挂载接缝**：`web_server_dashboard.py` 不扫描 `plugins/model-providers/*`，在 `plugins/forx-newapi-auth/`（一级目录）挂出 `/api/plugins/newapi-provider/auth/*` 路由（同时可向 `NousResearch/hermes-agent` 提 PR 让其扫描 `model-providers/*`）。
+2. **随包离线注入与本地初始化激活（已定稿，不依赖首启联网）**：
+   - 将 `rebrand.mjs apply` 扩展为在构建期把各插件的 `desktop/plugin.js` 注入 `apps/desktop/src/plugins/forx-*/plugin.js`（由 Vite 自动随包编译加载，无需联网、不受 `plugins.enabled` 门禁限制，git 保持零差异）；
+   - `forx` 启动器与桌面首启本地初始化为 `forx-brand`、`enterprise-kb`、`forx-ppt` 等随包 `standalone` 插件写入 `plugins.enabled`（零网络依赖）；
+   - 通过 `HERMES_BUNDLE_ENV_JSON`（`bundle-env.mjs`）在打包期为桌面端直启注入 `HERMES_DATA_DIR_SUFFIX` / `HERMES_DESKTOP_USER_DATA_DIR`。
+3. **发布流水线与覆盖层定稿改造（NSIS/ZIP + GitHub Releases）**：
+   - `rebrand.mjs apply`：为 `electron-builder.config.cjs`、`run-electron-builder.mjs`、`prepare-packaging-tools.mjs` 打构建期覆盖层以支持 `nsis`（以 `zip` 作保底），补全 `dmg.title`/`dmg.background`/`linux.maintainer` 与桌面插件注入；
+   - `forx-release-desktop.yml`：移除对 `*.appinstaller`、`FORX_FEED_BASE_URL`（GitHub Pages）及 `HERMES_PAYLOAD_TAG` 的依赖，统一走 GitHub Releases 上传 Windows `.exe`/`.zip` 与 macOS `.dmg`/`.zip`；从 tag 自动同步版本号；移除重复 `pnpm run payload`；补齐 `docs/forx/RELEASE_NOTES.md`（并支持 `inputs.release_notes`）。
+   - `forx-desktop` 插件按 **C2 选项②** 实现 GitHub Releases 更新检查与下载跳转入口（支持加速链接）。
 
 ### Phase 0 · 准备与核实（0.5 天）
 
@@ -453,35 +483,37 @@ jobs:
 
 ### Phase 2 · 认证与 Provider（3–4 天）
 
-- 新建 `plugins/model-providers/newapi/`：端点、免费层、模型目录与优先级、多模型选择（A6）。
-- 新建 `plugins/dashboard_auth/newapi/`：登录、校验、刷新、注销吊销、账号切换、portal/推理 URL 同步（A7）；企业知识库会话与数据集隔离（A8）。
+- 新建 `plugins/model-providers/newapi/`：端点、免费层、模型目录与优先级、多模型选择、登录/校验/刷新/注销吊销（A6、A7）；必要时配合一级目录路由壳使 `dashboard/plugin_api.py` 挂载。
+- 新建 `plugins/enterprise-kb/`：企业知识库会话与数据集隔离（A8）。
 - `scripts/forx/forx` 启动器：设置 `HERMES_HOME` 后调用上游入口（A9）。
 - 测试：插件单测；双 `HERMES_HOME` A→B→A（两个账号交替登录，数据集与会话互不泄漏）；注销后 token 失效。
-- 验收：A6–A9 全绿。回滚：删除两个插件目录（旧 main 不受影响）。
+- 验收：A6–A9 全绿。回滚：删除对应插件目录（旧 main 不受影响）。
 
 ### Phase 3 · 皮肤、品牌与覆盖层（2–3 天）
 
-- 编写 `branding/forx/skins/cupertino.yaml`（含 `branding` 段）；桌面插件注册 `THEMES_AREA`（A10）。
-- 编写 `scripts/forx/rebrand.mjs`：读取 `branding/forx/rebrand.config.json`，在**构建工作副本**中改写产品名、appId、exe 身份、图标、窗口标题、版本号；`forx-release-desktop.yml` 在打包前调用，产物不含任何提交差异（A11、A12）。
+- 编写 `plugins/forx-brand/skins/cupertino.yaml`（含 `branding` 段）；桌面插件注册 `THEMES_AREA`（A10）。
+- 编写 `scripts/forx/rebrand.mjs`：读取 `branding/forx/rebrand.json`，在**构建工作副本**中改写产品名、appId、exe 身份、图标、窗口标题、版本号；`forx-release-desktop.yml` 在打包前调用，产物不含任何提交差异（A11、A12）。
 - 官网迁出为独立仓库；`forx-v2` 中 `website/` 与上游一致（A13）。
 - README 策略：不改上游 `README*.md`；ForX 说明放 `docs/forx/README.md`，GitHub 仓库"About"指向它。
 - 验收：打包产物身份正确；`git diff upstream/main -- apps/ pyproject.toml package.json` 为空。回滚：删除 `branding/`、`scripts/forx/`。
 
 ### Phase 4 · 桌面插件化（3–5 天）
 
-- 新建 `plugins/forx-desktop/`（`desktop/plugin.js`）：
-  - `ctx.i18n.register` 注册 zh 等语言包（A14）；
-  - `composer.top` 横幅 + 弹层实现知识库选择（C1，按 Phase 0 定稿）；
+- 桌面插件实现（`plugins/enterprise-kb/desktop/`、`plugins/model-providers/newapi/desktop/` 及 `plugins/forx-desktop/`）：
+  - `COMPOSER_AREAS.leading` 实现 `+` 旁知识库选择器（C1，已由 `c11ee4fb06` 落地）；
+  - `STATUSBAR_AREAS` 实现 New API 账号状态与登录/注销弹窗（A7，已由 `c11ee4fb06` 落地）；
+  - `ctx.i18n.registerAppLocale` 注册整端 zh 语言包扩展，结合 `ctx.i18n.register` 注册插件本地化文案（A14）；
+  - `THEMES_AREA` 注册桌面 `DesktopTheme`（A10）；`TOOL_MEDIA_RENDERER_AREA` 注册 PPT 媒体预览（A15）；
   - `ROUTES_AREA` + `SIDEBAR_NAV_AREA` 实现向导页（微信扫码、依赖检测）（C3）；
-  - 更新检查面板：调用 GitHub Releases API，展示版本与下载入口；安装器接管按 C2 定稿；
-  - `forx-publisher` 桌面向导已随 A2 迁入。
+  - 更新检查面板：按 C2 定稿方案② 调用 GitHub Releases API 展示最新版本、更新说明与跳转/镜像下载入口；
+  - 补全 `rebrand.mjs` 对桌面插件的构建期注入、NSIS/ZIP 目标、`HERMES_BUNDLE_ENV_JSON` 配置、`newapi` 一级路由挂载与 `forx-release-desktop.yml` 流水线修复。
 - forx-publisher 发布时执行引擎/SDK 要求校验（C4）。
 - Web 仪表盘：标题/图标由覆盖层注入（C5）。
-- 验收：C1–C5 按 §6.3 定稿方式通过；`pnpm vitest run` 与 e2e 全绿。回滚：禁用插件。
+- 验收：C1–C5 按 §6.3 定稿方式通过；`pnpm vitest run` 与真实打包应用冒烟全绿。回滚：禁用插件或回退覆盖层。
 
 ### Phase 5 · 清理与收口（1 天）
 
-- 删除 B1、B2（逐项确认）、B3、B4、B6 对应内容；B5 逐项在 `origin/main` 复现并提 PR 或删除。
+- 删除 B1、B2（逐项确认）、B3、B4、B6 对应内容；B5 逐项在 `upstream/main` 复现并提 PR 或删除。
 - 执行 §12.A KPI 命令，核心差异 ≤ 10；超出则逐文件归位（进白名单或登记补丁）。
 - 启用 `forx-upstream-radar.yml`、`forx-sync-verify.yml`。
 - 验收：S1、S2 达成。回滚：不合并。
@@ -549,7 +581,9 @@ A 登录 → 对话 → 查看知识库；B 登录 → 对话 → 查看知识�
 | 官网迁出期间链接失效 | 低 | 中 | 先建新站再切 DNS |
 | GitHub 网络不稳影响分析/同步 | 中 | 低 | 镜像/重试；本文 §12.C 命令可离线复用 |
 | 行为差异被用户感知 | 中 | 中 | 双跑 + 内测灰度；保留 `legacy` 分支一键回滚 |
-| 上游 Windows 安装包只有 MSIX，带外安装需代码签名证书；fork 过去发未签名 NSIS | 高 | 高 | 二选一：申请证书发 MSIX；或覆盖层追加 `nsis` 目标补丁（同时改 builder 格式白名单）。发布前必须定（§8.4） |
+| 上游 Windows 安装包只有 MSIX（须签名且限 Win11 22H2+），ForX 历史发未签名 NSIS | 高 | 中 | 已定稿：覆盖层切 `nsis`（`prepared-packaging` 若阻断工具下载则以原生 `zip` 保底），暂不上 MSIX；未来购置签名证书后再切回（§8.4、§8.5） |
+| 仓库 `plugins/` 下的桌面半边与 `standalone` 插件开箱未激活 / `newapi` `plugin_api.py` 路由未挂载 | 高 | 高 | 已定稿：`rebrand.mjs` 构建期将各 `desktop/plugin.js` 注入 `apps/desktop/src/plugins/`；`newapi` 路由经一级插件目录壳挂载（并提上游 PR）；首启走随包离线激活 + `HERMES_BUNDLE_ENV_JSON`，不依赖联网（§8.5） |
+| `forx-release-desktop.yml` 产物与更新配置失配（`.appinstaller` 被删、双重 `releases/`、缺 Pages、tag 版本未同步） | 中 | 高 | 已定稿：转为纯 GitHub Releases 分发（C2 选项②），Phase 4 按 §8.5 清理 workflow 后在真实 GitHub Actions runner 跑通全流程打包验证 |
 
 ---
 
@@ -579,9 +613,9 @@ git merge-tree --write-tree --name-only forx/main upstream/main
 B=$(git merge-base forx/main upstream/main)
 comm -12 <(git diff --name-only $B forx/main | sort) <(git diff --name-only $B upstream/main | sort)
 
-# 核心 KPI：白名单外的差异文件数（目标 ≤ 10）
-git diff --name-only upstream/main...forx/main \
-  | grep -v -E '^(plugins/forx-|plugins/paper-compare/|plugins/model-providers/newapi/|plugins/dashboard_auth/newapi/|plugin-catalog/forx-|branding/forx/|scripts/forx/|docs/forx/|\.github/workflows/forx-)' \
+# 核心 KPI：白名单外的差异文件数（目标 ≤ 10，实测当前 forx-v2 为 0）
+git diff --name-only upstream/main...forx-v2 \
+  | grep -v -E '^(plugins/forx-|plugins/paper-compare/|plugins/model-providers/newapi/|plugins/enterprise-kb/|plugin-catalog/(forx-|paper-compare\.yaml)|branding/forx/|scripts/forx/|docs/forx/|\.github/workflows/forx-|tests/plugins/test_(forx_|paper_compare_|newapi_provider_plugin\.py|enterprise_kb_plugin\.py)|tests/forx/)' \
   | wc -l
 ```
 
@@ -598,7 +632,7 @@ git diff --name-only upstream/main...forx/main \
 |---|---|---|---|
 | C2 | 更新器 feed 是否可配置 | **可配置（构建期）**；单一 origin | `apps/desktop/update-feed.cjs`：`feedBaseUrl(CLOUDFLARE_R2_PUBLIC_URL)` 写入 `app-update.yml` |
 | C3 | first-run 是否可由插件贡献步骤/自动弹出 | **不可贡献步骤**；可贡献面板 | `first-run/assembly.ts` 使用 `registry`/`adoptContributedPanes`；流程由 `onboarding.start` RPC 与 `$setupGuideOnboarding` 驱动 |
-| C1 | composer 更多贡献面 | **`composerHost`（草稿读写/插入/代发）**；无工具栏控件槽 | `apps/desktop/src/sdk/composer.ts` |
+| C1 | composer 更多贡献面 | **`COMPOSER_AREAS.leading` / `actions` 原生支持控件槽**（共 11 个区）；`composerHost` 读写草稿 | `apps/desktop/src/app/chat/composer/contrib.ts`、`sdk/composer.ts` |
 | C4 | 插件安装钩子 | **无 pre-install** | `hermes_cli/plugins.py` 60 个 `register_*` |
 | B4 | 桌面端卸载 UI | **上游已有** | `apps/desktop/src/app/capabilities/plugins/plugin-uninstall.ts` |
 | B3 | 收件箱在桌面/Web 的暴露 | **上游已有**（会话列表未读模型，所有客户端共享） | `gateway/session_inbox.py`、`cron/inbox.py` 文档串、`catch-up-field.tsx` |
@@ -612,3 +646,5 @@ git diff --name-only upstream/main...forx/main \
 | v1.2 | 2026-12-22 | Phase 1 完成（提交 `6a7605d0a6`）：四插件迁移、存储接口/认证/Windows 适配；矩阵 A1–A5 状态更新；白名单加入插件测试路径；新增 §8.1 执行记录 |
 | v1.3 | 2026-12-22 | Phase 2 完成（提交 `386145967e`）：`model-providers/newapi`、`enterprise-kb`、FORX_HOME 启动器；矩阵 A4/A6/A7/A8/A9 更新；白名单加入 `enterprise-kb`、`tests/forx/`；新增 §8.3 执行记录 |
 | v1.4 | 2026-12-22 | Phase 3 完成（提交 `a9acf0a535`）：`forx-brand` 皮肤插件、品牌覆盖层、发布 workflow 脚手架、workflow 禁用清单；矩阵 A10–A13 更新；新增 §8.4 执行记录 |
+| v1.5 | 2026-12-22 | 结合审查结果更新：统一基线计数（54,233 / 93,784 / `upstream/main`）与配置/路由命名；修正 C1（`COMPOSER_AREAS.leading` 原生可用且 Phase 4 `c11ee4fb06` 已落地）；新增长期追新护栏、运行时发现/挂载/激活接缝及发布流水线收口项（§5、§6、§7.5、§8.5、§10）；修正 §12.A KPI 过滤正则与 §7.5 YAML 语法 |
+| v1.6 | 2026-12-22 | 定稿三大关键决策：Windows 走覆盖层 NSIS（ZIP 保底，暂不上 MSIX）；C2 定稿为 GitHub Releases + 插件检查下载面板（选项②）；首启采用随包离线注入 + 本地初始化激活，不依赖首启联网 |
