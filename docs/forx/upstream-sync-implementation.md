@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.1 |
+| 文档版本 | v1.2 |
 | 日期 | 2026-12-22 |
-| 状态 | Phase 0 已完成；Phase 1 进行中（执行记录见 §8.0） |
+| 状态 | Phase 0–1 已完成；Phase 2 进行中（执行记录见 §8.0、§8.1） |
 | 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（`44177ae08f`，2026-12-21） |
 | 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交；干跑合并 405 冲突 |
 | 维护者 | ForX 维护者（本文档随迁移进度更新，见 §12.D 变更记录） |
@@ -130,6 +130,7 @@
 | `scripts/forx/` | 脚本 | `rebrand.mjs`（构建期覆盖层）、`forx` 启动器、验收脚本 |
 | `.github/workflows/forx-*.yml` | CI | 发布、冲突雷达、同步验证 |
 | `docs/forx/` | 文档 | 本方案及后续文档 |
+| `tests/plugins/test_forx_*.py`、`tests/plugins/test_paper_compare_*.py` | 测试 | 四插件的测试（上游约定：插件测试放 `tests/plugins/`，文件名唯一即无冲突） |
 
 ### 4.2 禁区（不得与上游有差异）
 
@@ -185,11 +186,11 @@
 
 | 编号 | 功能 | 涉及提交 | 载体 | 验收 | 状态 |
 |---|---|---|---|---|---|
-| A1 | forx-ppt：PPT 工作台（10 布局、演示模式、图表、品牌套件、AI 配图、导出） | 860fe5092e 0b92e7fbe4 53b7fde363 b294783cdc 262d564102 97deac5b90 d85db39fa6 47340c2205 1a79596113 2cfce5a96f f70b8f2684 5c68f183d1 fe32b7a6b4 f0a2e3a587 4342ed4d72 4504476fb6 8f55572706 8d8c0e97e3 8bbc40fa5c | `plugins/forx-ppt/` | 插件测试全绿；桌面面板可打开；导出 pptx/pdf 成功 | 待迁移 |
-| A2 | forx-publisher：对话式插件/技能发布器 + 桌面向导 | 94f4918af1 9ca36504a1 edbb2eb811 cfa833801c fd54ee04bd bcfc07b1aa 0d75d8c3a2 | `plugins/forx-publisher/` | 发布一个测试插件到目录成功 | 待迁移 |
-| A3 | forx-context：上下文检查/可视化、New API 模型统计 | 05ed8d085d cb9261032d | `plugins/forx-context/` | 面板渲染；统计读取 | 待迁移 |
-| A4 | paper-compare：论文对比工作台 | 4e32847e70 86be2e2962 4c319f06b2 3d1b887883 154e76b9ae | `plugins/paper-compare/` | 插件测试全绿 | 待迁移 |
-| A5 | ForX 插件目录条目 + 目录同步 CI | 33b728ef98 e4418f8064 6e6c71ad51 85582662bb da7269f777 0afd6b37e8 | `plugin-catalog/forx-*.yaml`、`.github/workflows/forx-catalog-sync.yml` | `hermes plugins list` 显示四条目；CI 同步成功 | 待迁移 |
+| A1 | forx-ppt：PPT 工作台（10 布局、演示模式、图表、品牌套件、AI 配图、导出） | 860fe5092e 0b92e7fbe4 53b7fde363 b294783cdc 262d564102 97deac5b90 d85db39fa6 47340c2205 1a79596113 2cfce5a96f f70b8f2684 5c68f183d1 fe32b7a6b4 f0a2e3a587 4342ed4d72 4504476fb6 8f55572706 8d8c0e97e3 8bbc40fa5c | `plugins/forx-ppt/` | 插件测试全绿；桌面面板可打开；导出 pptx/pdf 成功 | **已迁移-测试绿**（2/2；桌面面板待 Phase 4 双跑） |
+| A2 | forx-publisher：对话式插件/技能发布器 + 桌面向导 | 94f4918af1 9ca36504a1 edbb2eb811 cfa833801c fd54ee04bd bcfc07b1aa 0d75d8c3a2 | `plugins/forx-publisher/` | 发布一个测试插件到目录成功 | **已迁移-测试绿**（14/14） |
+| A3 | forx-context：上下文检查/可视化、New API 模型统计 | 05ed8d085d cb9261032d | `plugins/forx-context/` | 面板渲染；统计读取 | **已迁移-测试绿**（6/6，已改用上游存储接口） |
+| A4 | paper-compare：论文对比工作台 | 4e32847e70 86be2e2962 4c319f06b2 3d1b887883 154e76b9ae | `plugins/paper-compare/` | 插件测试全绿 | **已迁移-部分**（5/6 绿；`test_profiles_stream_followups…` 依赖 Phase 2 注册 `latticecode` provider） |
+| A5 | ForX 插件目录条目 + 目录同步 CI | 33b728ef98 e4418f8064 6e6c71ad51 85582662bb da7269f777 0afd6b37e8 | `plugin-catalog/forx-*.yaml`、`.github/workflows/forx-catalog-sync.yml` | `hermes plugins list` 显示四条目；CI 同步成功 | 条目**已迁移**；CI workflow 待 Phase 3 |
 | A6 | New API / LatticeCode 推理 provider：免费层、多模型选择、qwen3.8-27b-5090 优先 | df2924e10f、f9d81da71c(部分)、7ed2295f49(部分) | `plugins/model-providers/newapi/` | 对话请求经 New API 成功；模型列表符合预期 | 待迁移 |
 | A7 | New API 登录会话：token 校验、刷新、注销吊销、账号切换、portal/推理 URL 同步、会话冲突文案 | 5a15d2f442 7ed2295f49 61862c2329 a675b162df dd5ab57842 d6993110b3 | `plugins/dashboard_auth/newapi/` | 登录→对话→注销→再登录；双 HOME A→B→A 隔离 | 待迁移 |
 | A8 | 企业知识库：默认官方账号自动登录、会话 ID 配对、数据集隔离、账号显示 | 7963cb737e、f9d81da71c(部分) | `plugins/dashboard_auth/newapi/`（或独立 `enterprise-kb`） | 两个账号的数据集互不可见 | 待迁移 |
@@ -199,7 +200,7 @@
 | A12 | 发布流水线：Windows/macOS 桌面发布、安装脚本适配 | 9ee41e4b0d a625231782 cba3eac213 b38c5621fa 53f7e53b0f a5c625b984 7b618399a1 bc2240bf79 | `.github/workflows/forx-release-desktop.yml` + 覆盖层 | 一次完整发布成功 | 待迁移 |
 | A13 | ForX 官网与技能中心站点 | 2cc2bc87e8 66dd05bb83 78384ce676 e964dc4afe | 独立仓库（Fumadocs 或任意栈） | 站点上线；fork 内 `website/` 与上游一致 | 待迁移 |
 | A14 | 桌面 zh 语言包、工具活动本地化 | d8e77a9da9(部分) 及 i18n 系列改动 | 桌面插件 `ctx.i18n.register` | 桌面切换 zh 后 ForX 面板文案正确 | 待迁移 |
-| A15 | forx-ppt 预览读取（MEDIA 文件） | 76f18c396b | `TOOL_MEDIA_RENDERER_AREA` | 生成的 PPT 图片在聊天中可预览 | 待迁移 |
+| A15 | forx-ppt 预览读取（MEDIA 文件） | 76f18c396b | `TOOL_MEDIA_RENDERER_AREA` | 生成的 PPT 图片在聊天中可预览 | 待 Phase 4（插件已迁移，渲染器注册待做） |
 
 ### 6.2 B 类：由上游替代、走上游 PR、或直接删除（7 组）
 
@@ -332,6 +333,32 @@ jobs:
 | worktree | `D:\hermes-forx-v2`（`forx-v2`），`D:\hermes-forx` 保持 `main`，互不影响 |
 | §12.C 核实 | 六项全部完成，结果见 §5 / §6.3 / §12.C |
 | 待人工 | GitHub Actions 页面禁用上游 workflow（本机无 `gh`，需在网页操作并记录到 `docs/forx/upstream-workflows-disabled.md`） |
+
+### 8.1 Phase 1 执行记录（2026-12-22）
+
+提交 `6a7605d0a6`（118 文件，+23,950）：四插件目录、5 个 `plugin-catalog/*.yaml`、6 个测试文件；`docs/requirements/forx-ppt-plugin-prd.md` 移入 `docs/forx/`。
+
+**为适配上游所做的改动（全部在插件/测试内部，核心零改动）**
+
+| 文件 | 改动 | 原因 |
+|---|---|---|
+| `plugins/forx-context/analyzer.py` | 改用 `persistence_assembly.open_persistence_reader` + `sessions.resolve_id/get`、`messages.read_transcript(TranscriptView.ALL)`、`list_sessions(SessionQuery, SessionWindow)` | 上游移除旧会话存储；`hermes_state.SessionDB` 已废弃（v0.27.0 移除）且不再承载 `update_token_counts` 等方法 |
+| `tests/plugins/test_forx_context_plugin.py` | 以 `NewSession/NewMessage/UsageDelta` 造数据 | 同上 |
+| `plugins/forx-ppt/storage.py` | `from sqlite_support import open_db` | `open_db` 定义模块迁移 |
+| `plugins/paper-compare/service.py` | `auth_lattice.current_lattice_state()` → `hermes_cli.auth.get_provider_auth_state("latticecode")` | fork 独有模块不存在；语义等价 |
+| `plugins/paper-compare/{storage,runtime_setup,service,build_release}.py` | 租约先关句柄再删锁文件；npm-cli 兼容 Windows 布局；sidecar 就绪行改线程读取（`select` 不接受管道）；YAML/JSON 显式 UTF-8 | Windows 正确性（旧 main 在本机同样失败，属既有问题） |
+| `tests/plugins/test_paper_compare_plugin.py` | 复制安装代替符号链接 | 本机无符号链接特权（WinError 1314） |
+| `tests/plugins/test_paper_compare_storage.py` | 符号链接开发安装迁移测试在 win32 跳过 | 该安装形态在 Windows 不存在 |
+| `tests/plugins/test_paper_compare_package.py` | Git 交付测试标记 `@pytest.mark.allow_network` | 上游安装事务会下载工作区 Python 工具链（上游约定标记） |
+
+**测试结果（Windows，每文件独立进程，复用 fork 的 py3.11 venv）**：forx-context 6/6 · forx-ppt 2/2 · forx-publisher 14/14 · paper-compare package 2/2（联网项约 5 分钟）· storage 1 通过 1 跳过 · plugin 1/2（阻塞于 Phase 2）。
+
+**发现与决定**
+
+- 上游 manifest 加载器把 `requires_forx`、`capabilities` 视为未知字段：仅告警、不影响加载。保留为 ForX 元数据；是否改用 `requires_hermes` 在 Phase 4/5 结合 C4 一并决定。
+- 上游运行器按文件子进程隔离测试；合并多文件于一个进程会触发 `cli` 模块名冲突（forx-ppt/publisher/context 各有 `cli.py`），本地验证须逐文件运行。
+- 上游 `pm` 安装事务默认为插件工作区准备受管 Python（下载 python-build-standalone）；插件安装类测试天然联网。
+- paper-compare 的 `runtime/node_modules` 需 `npm ci --omit=dev --ignore-scripts`（纯 JS 依赖，5 个包）。
 
 ### Phase 0 · 准备与核实（0.5 天）
 
@@ -507,3 +534,4 @@ git diff --name-only upstream/main...forx/main \
 |---|---|---|
 | v1.0 | 2026-12-21 | 初稿：现状数据、矩阵（A15/B7/C6）、SOP、阶段计划 |
 | v1.1 | 2026-12-22 | Phase 0 完成：remote 修复、分支/worktree 建立、§12.C 六项核实并回填 §5/§6.3；新增 §8.0 执行记录 |
+| v1.2 | 2026-12-22 | Phase 1 完成（提交 `6a7605d0a6`）：四插件迁移、存储接口/认证/Windows 适配；矩阵 A1–A5 状态更新；白名单加入插件测试路径；新增 §8.1 执行记录 |
