@@ -1,0 +1,6 @@
+name: newapi-provider
+kind: model-provider
+version: 1.0.0
+description: New API / LatticeCode (ForX account login)
+author: ForX
+license: MIT

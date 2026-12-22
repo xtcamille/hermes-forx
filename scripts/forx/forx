@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# ForX launcher: hand the upstream `hermes` entry point the ForX home, then get out of the way.
+#
+# FORX_HOME wins; else an explicit HERMES_HOME is respected; else the ForX platform default.
+# This keeps the fork's FORX_HOME semantics without patching hermes_constants.
+case ":${FORX_HOME:-}:" in
+  ::) ;;
+  *) export HERMES_HOME="$FORX_HOME" ;;
+esac
+if [ -z "${HERMES_HOME:-}" ]; then
+  if [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+    HERMES_HOME="$HOME/Library/Application Support/forx"
+  else
+    HERMES_HOME="$HOME/.forx"
+  fi
+  export HERMES_HOME
+fi
+exec hermes "$@"

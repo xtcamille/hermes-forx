@@ -1,0 +1,10 @@
+name: enterprise-kb
+kind: standalone
+version: 1.0.0
+description: 企业知识库（RAGFlow）登录、数据集选择与检索工具（ForX）
+author: ForX
+license: MIT
+tags: [knowledge, rag, enterprise, desktop]
+provides_tools:
+  - search_enterprise_kb
+  - list_enterprise_kb
