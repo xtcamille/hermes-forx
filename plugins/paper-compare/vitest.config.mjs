@@ -7,6 +7,7 @@ export default {
     alias: {
       '@hermes/plugin-sdk': fileURLToPath(new URL('./tests-ui/sdk.js', import.meta.url)),
       '@testing-library/react': nm('@testing-library/react'),
+      nanostores: nm('nanostores'),
       'react-dom': nm('react-dom'),
       react: nm('react'),
       vitest: nm('vitest'),
