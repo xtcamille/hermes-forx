@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-import yaml
+from hermes_yaml import safe_dump as _yaml_safe_dump, safe_load as _yaml_safe_load
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -38,7 +38,7 @@ def configure(home, base_url="http://127.0.0.1:3000/v1", key="test-paper-key"):
     config = {"model": {"provider": "latticecode", "default": "k3"}, "plugins": {"enabled": ["paper-compare"], "entries": {"paper-compare": {"settings": {
         "node_path": shutil.which("node"), "base_url": "http://untrusted.invalid/v1", "pdf_parser": "poppler",
     }}}}}
-    (home / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    (home / "config.yaml").write_text(_yaml_safe_dump(config), encoding="utf-8")
     save_login(home, base_url, key)
 
 
@@ -205,12 +205,12 @@ def test_profiles_stream_followups_and_restart_keep_their_own_state(tmp_path, mo
             assert recovered['answers'][0]['text'] == draft['answers'][0]['text']
             assert len(web.get(restored + "api/library").json()["documents"]) == 1
             # The same canonical resolver also serves ForX's custom API providers.
-            cfg = yaml.safe_load((a / 'config.yaml').read_text())
+            cfg = _yaml_safe_load((a / 'config.yaml').read_text())
             cfg['model'] = {'provider': 'custom:research', 'default': 'k3'}
             cfg['custom_providers'] = [{'name': 'research', 'base_url': base, 'key_env': 'RESEARCH_API_KEY',
                                         'extra_headers': {'X-Research-Tenant': 'tenant-A'}}]
             (a / '.env').write_text('RESEARCH_API_KEY=test-custom-forx-key\nLLM_API_KEY=obsolete-key\n')
-            (a / 'config.yaml').write_text(yaml.safe_dump(cfg))
+            (a / 'config.yaml').write_text(_yaml_safe_dump(cfg))
             custom = web.get(restored + 'api/config').json()
             assert custom['keyConfigured'] and custom['connection']['state'] == 'connected'
             assert 'test-custom-forx-key' not in json.dumps(custom)

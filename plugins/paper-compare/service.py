@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-import yaml
+from hermes_yaml import safe_load as _yaml_safe_load
 
 ROOT = Path(__file__).resolve().parent
 _setup_spec = importlib.util.spec_from_file_location('paper_runtime_setup', ROOT / 'runtime_setup.py')
@@ -42,7 +42,7 @@ _lock = threading.RLock()
 def settings(home):
     home = Path(home).resolve()
     config_file = home / "config.yaml"
-    cfg = yaml.safe_load(config_file.read_text("utf-8")) if config_file.exists() else {}
+    cfg = _yaml_safe_load(config_file.read_text("utf-8")) if config_file.exists() else {}
     entry = ((cfg or {}).get("plugins", {}).get("entries", {}).get("paper-compare", {}))
     return entry.get("settings", entry.get("config", {})) or {}
 

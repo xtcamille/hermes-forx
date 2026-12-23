@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
-import yaml
+from hermes_yaml import safe_dump as _yaml_safe_dump, safe_load as _yaml_safe_load
 
 from agent.secret_scope import get_secret
 from hermes_cli.config import remove_env_value, save_env_value
@@ -263,7 +263,7 @@ def _read_skill_frontmatter(content: str) -> Dict[str, Any]:
     if not m:
         return {}
     try:
-        return yaml.safe_load(content[3:m.start() + 3]) or {}
+        return _yaml_safe_load(content[3:m.start() + 3]) or {}
     except Exception:
         return {}
 
@@ -327,7 +327,7 @@ def _check_plugin(target: Path) -> Dict[str, Any]:
     manifest_data: Dict[str, Any] = {}
     if manifest_file:
         try:
-            manifest_data = yaml.safe_load(manifest_file.read_text(encoding="utf-8")) or {}
+            manifest_data = _yaml_safe_load(manifest_file.read_text(encoding="utf-8")) or {}
         except Exception:
             pass
 
@@ -397,7 +397,7 @@ def _check_plugin(target: Path) -> Dict[str, Any]:
     for field in ("requires_hermes", "requires_forx"):
         if manifest_data.get(field):
             catalog_preview[field] = str(manifest_data[field])
-    catalog_yaml_preview = yaml.safe_dump(catalog_preview, sort_keys=False, allow_unicode=True)
+    catalog_yaml_preview = _yaml_safe_dump(catalog_preview, sort_keys=False, allow_unicode=True)
 
     return {
         "ok": report.ok,
@@ -528,7 +528,7 @@ def generate_catalog_yaml(
         "requires_env": list(caps.get("requires_env", [])),
     }
 
-    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    return _yaml_safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
 class GitHubPRClient:

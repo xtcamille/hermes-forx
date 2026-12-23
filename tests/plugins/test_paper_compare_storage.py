@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-import yaml
+from hermes_yaml import safe_dump as _yaml_safe_dump, safe_load as _yaml_safe_load
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -77,7 +77,7 @@ def test_migration_and_copied_install_run_without_the_original_paths(tmp_path, m
     vision = old_tool / "vision.json"
     vision.write_text('{"baseUrl":"http://127.0.0.1:3000/v1","models":[]}')
     config = {"model": {"provider": "latticecode", "default": "k3"}, "plugins": {"enabled": ["paper-compare"], "entries": {"paper-compare": {"settings": {"data_dir": str(source), "env_file": str(parser_file), "vision_report": str(vision), "node_path": shutil.which("node"), "pdf_parser": "poppler"}}}}}
-    (home / "config.yaml").write_text(yaml.safe_dump(config))
+    (home / "config.yaml").write_text(_yaml_safe_dump(config))
     from hermes_cli.auth import _save_auth_store
     _save_auth_store({"active_provider": "latticecode", "providers": {"latticecode": {"auth_method": "password", "logged_in": True, "username": "researcher", "api_key": "forx-native-test-key", "inference_base_url": "http://127.0.0.1:3000/v1", "token_refreshed_at": time.time()}}}, target_path=home / "auth.json")
     monkeypatch.setenv("FORX_HOME", str(home))
@@ -91,7 +91,7 @@ def test_migration_and_copied_install_run_without_the_original_paths(tmp_path, m
     assert storage.audit(source) == baseline
     assert storage.audit(target)["tables"] == baseline["tables"]
     assert storage.audit(backup / "library")["tables"] == baseline["tables"]
-    assert (backup / "config.yaml").read_text() == yaml.safe_dump(config)
+    assert (backup / "config.yaml").read_text() == _yaml_safe_dump(config)
     assert (target / "vision-capabilities.json").read_bytes() == vision.read_bytes()
     assert not storage.migrate(home)["migrated"]
     installed = installer.install(home, skip_deps=True)
@@ -124,7 +124,7 @@ def test_migration_and_copied_install_run_without_the_original_paths(tmp_path, m
             assert browser.get(url + 'vendor/katex/katex.min.js').status_code == 200
             cfg = browser.get(url + 'api/config').json()
             assert cfg['managedConnection'] and cfg['keyConfigured']
-            assert browser.get(url).text.split('name="paper-storage-scope" content="')[1].split('"')[0] == yaml.safe_load(final_config)['plugins']['entries']['paper-compare']['settings']['browser_storage_scope']
+            assert browser.get(url).text.split('name="paper-storage-scope" content="')[1].split('"')[0] == _yaml_safe_load(final_config)['plugins']['entries']['paper-compare']['settings']['browser_storage_scope']
     finally:
         module.service.shutdown()
     # An update launched from the installed package itself also works after
@@ -142,7 +142,7 @@ def test_migration_refuses_live_sources_and_existing_destinations(tmp_path):
     storage = load(PLUGIN / "storage.py", "paper_storage_safety_test")
     home = tmp_path / "forx"
     home.mkdir()
-    config = yaml.safe_dump({'plugins': {'entries': {'paper-compare': {'settings': {'data_dir': str(source)}}}}})
+    config = _yaml_safe_dump({'plugins': {'entries': {'paper-compare': {'settings': {'data_dir': str(source)}}}}})
     (home / 'config.yaml').write_text(config)
     before = storage.audit(source)
     with storage.library_lease(source):

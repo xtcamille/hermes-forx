@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
+from hermes_yaml import safe_load as _yaml_safe_load
 
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins/forx-brand"
 
@@ -28,8 +28,8 @@ def home(tmp_path, monkeypatch):
 
 
 def test_skin_file_is_complete_against_the_template():
-    template = yaml.safe_load((Path(__file__).resolve().parents[2] / "skills/autonomous-ai-agents/hermes-agent/templates/skin.yaml").read_text(encoding="utf-8"))
-    skin = yaml.safe_load((PLUGIN / "skins/cupertino.yaml").read_text(encoding="utf-8"))
+    template = _yaml_safe_load((Path(__file__).resolve().parents[2] / "skills/autonomous-ai-agents/hermes-agent/templates/skin.yaml").read_text(encoding="utf-8"))
+    skin = _yaml_safe_load((PLUGIN / "skins/cupertino.yaml").read_text(encoding="utf-8"))
     assert skin["name"] == "cupertino"
     missing = set(template["colors"]) - set(skin["colors"])
     assert not missing, f"skin is missing color keys: {sorted(missing)}"

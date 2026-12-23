@@ -32,13 +32,13 @@ def install_skins(home: Path) -> list[str]:
 
 def _user_chose_skin(home: Path) -> bool:
     """True when config.yaml itself names a skin (the merged config always carries the shipped default)."""
-    import yaml
+    from hermes_yaml import safe_load
 
     path = home / "config.yaml"
     if not path.exists():
         return False
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = safe_load(path.read_text(encoding="utf-8")) or {}
     except Exception:
         return False
     display = raw.get("display") if isinstance(raw, dict) else None

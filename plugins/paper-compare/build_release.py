@@ -27,8 +27,8 @@ def build(output, *, source_only=False):
         if not source_only:
             node, _ = runtime.node_command(Path(directory))
             runtime.install_dependencies(node, stage / 'runtime')
-        import yaml
-        version = yaml.safe_load((stage / 'plugin.yaml').read_text(encoding='utf-8'))['version']
+        from hermes_yaml import safe_load as _yaml_safe_load
+        version = _yaml_safe_load((stage / 'plugin.yaml').read_text(encoding='utf-8'))['version']
         suffix = '-source' if source_only else ''
         archive = output / f'paper-compare-{version}{suffix}.zip'
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:

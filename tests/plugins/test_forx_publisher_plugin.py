@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-import yaml
+from hermes_yaml import safe_load as _yaml_safe_load
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -72,8 +72,7 @@ def test_generate_catalog_yaml():
         capabilities={"provides_tools": ["tool_a"], "provides_hooks": []},
     )
 
-    import yaml
-    data = yaml.safe_load(yaml_str)
+    data = _yaml_safe_load(yaml_str)
     assert data["name"] == name
     assert data["repo"] == repo
     assert data["sha"] == sha
@@ -212,7 +211,7 @@ def test_publish_plugin_dry_run(tmp_path):
     assert res["name"] == "my-plugin"
     assert "plugin-catalog/my-plugin.yaml" == res["catalog_entry_path"]
     assert "https://github.com/alice/my-plugin" in res["catalog_yaml"]
-    catalog = yaml.safe_load(res["catalog_yaml"])
+    catalog = _yaml_safe_load(res["catalog_yaml"])
     assert catalog["requires_forx"] == ">=0.1" and catalog["requires_hermes"] == ">=0.19"
 
 

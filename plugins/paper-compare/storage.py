@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-import yaml
+from hermes_yaml import safe_dump as _yaml_safe_dump, safe_load as _yaml_safe_load
 
 LIBRARY_PATH = Path("plugin-data/paper-compare/library")
 PARSER_KEYS = {"PDF_PARSER", "PDFTOTEXT_PATH", "PDFTOPPM_PATH", "PDFINFO_PATH", "MINERU_BASE_URL", "MINERU_TIER", "MINERU_API_KEY"}
@@ -47,7 +47,7 @@ def resolve_path(value, home):
 def read_config(home):
     path = Path(home) / "config.yaml"
     text = path.read_text("utf-8") if path.exists() else ""
-    config = yaml.safe_load(text) or {}
+    config = _yaml_safe_load(text) or {}
     entry = config.setdefault("plugins", {}).setdefault("entries", {}).setdefault("paper-compare", {})
     prefs = entry.setdefault("settings", dict(entry.get("config") or {}))
     return text, config, prefs
@@ -210,7 +210,7 @@ def migrate(home, source=None):
                 prefs.pop("env_file", None)
             prefs.pop("vision_report", None)
             prefs.pop("data_dir", None)
-            private_write(home / "config.yaml", yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
+            private_write(home / "config.yaml", _yaml_safe_dump(config, allow_unicode=True, sort_keys=False))
             report.update(status="migrated", migrated=True, audit=expected, originalRetained=True)
             try:
                 private_write(backup / "migration.json", json.dumps(report, ensure_ascii=False, indent=2))

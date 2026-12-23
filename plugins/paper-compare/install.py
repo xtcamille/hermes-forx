@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-import yaml
+from hermes_yaml import safe_dump as _yaml_safe_dump, safe_load as _yaml_safe_load
 
 ROOT = Path(__file__).resolve().parent
 TOP_FILES = {"__init__.py", "plugin.yaml", "service.py", "sidecar.mjs", "runtime_setup.py", "install.py", "storage.py", "migrate.py", "README.md", "after-install.md"}
@@ -98,7 +98,7 @@ def install(home, *, data_dir=None, env_file=None, vision_report=None, node_path
         raise ValueError("Private env_file does not exist; no configuration was changed.")
     if target.exists() or target.is_symlink():
         manifest = target / "plugin.yaml"
-        if not manifest.is_file() or (yaml.safe_load(manifest.read_text()) or {}).get("name") != "paper-compare":
+        if not manifest.is_file() or (_yaml_safe_load(manifest.read_text()) or {}).get("name") != "paper-compare":
             raise RuntimeError("安装位置已被其他内容占用，未覆盖。")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     backup = home / "backups/paper-compare-install" / stamp
@@ -136,7 +136,7 @@ def install(home, *, data_dir=None, env_file=None, vision_report=None, node_path
             replaced = True
         stage.rename(target)
         published = True
-        storage.private_write(home / "config.yaml", yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
+        storage.private_write(home / "config.yaml", _yaml_safe_dump(config, allow_unicode=True, sort_keys=False))
         return {"installed": True, "plugin": "paper-compare", "home": str(home), "package": str(target), "mode": "development-link" if link else "self-contained-copy", "data": "existing library" if prefs.get("data_dir") else "profile-local library", "credentials": "ForX current profile provider and login", "nodeVersion": version, "backup": str(backup)}
     except BaseException:
         if published:
