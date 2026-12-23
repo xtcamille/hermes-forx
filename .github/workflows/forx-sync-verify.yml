@@ -33,10 +33,12 @@ jobs:
           echo "Outside-whitelist diffs: $OUTSIDE"
           test "$OUTSIDE" -eq 0
 
-      - uses: actions/setup-node@v4
+      - name: Set up locked PM toolchain (Node, pnpm, uv & Python)
+        uses: ./.github/actions/setup-pm
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          toolchain: all
+          extras: '["all"]'
+          test-environment: 'true'
 
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
@@ -48,6 +50,7 @@ jobs:
           pnpm --dir apps/desktop run build
           git checkout -- apps/desktop
           git clean -fd apps/desktop/src/plugins/forx-*
+          rm -rf apps/desktop/.dist-build-*
           node scripts/forx/rebrand.mjs check
 
       - name: Run ForX desktop plugin vitest suites
@@ -57,15 +60,10 @@ jobs:
             ./apps/desktop/node_modules/.bin/vitest run -c "$dir/vitest.config.mjs"
           done
 
-      - uses: astral-sh/setup-uv@v5
-
-      - name: Sync Python test environment
-        run: uv sync --locked --python 3.14 --extra all
-
       - name: Run ForX Python tests & private-import guard
         run: |
           scripts/run_tests.sh tests/forx/ tests/plugins/test_forx_*.py tests/plugins/test_paper_compare_plugin.py tests/plugins/test_newapi_provider_plugin.py tests/plugins/test_enterprise_kb_plugin.py
-          uv run python -c "
+          "$HERMES_PYTHON" -c "
           from pathlib import Path
           from hermes_cli.plugin_validate_private_imports import private_import_findings
           for name in ('forx-brand', 'forx-desktop', 'forx-newapi-auth'):
