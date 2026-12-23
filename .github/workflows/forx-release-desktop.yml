@@ -49,7 +49,7 @@ jobs:
           - os: windows
             runner: windows-2025
             win_target: ${{ github.event.inputs.win_target || 'nsis' }}
-            build_cmd: pnpm run dist:bundled -- --win ${{ github.event.inputs.win_target || 'nsis' }}
+            build_cmd: pnpm run dist:bundled -- --win ${{ github.event.inputs.win_target || 'nsis' }} --publish never
             artifact_glob: |
               apps/desktop/release/*.exe
               apps/desktop/release/*.zip
@@ -58,7 +58,7 @@ jobs:
           - os: macos
             runner: macos-15
             win_target: nsis
-            build_cmd: pnpm run dist:bundled -- --mac
+            build_cmd: pnpm run dist:bundled -- --mac --publish never
             artifact_glob: |
               apps/desktop/release/*.dmg
               apps/desktop/release/*.zip
@@ -157,6 +157,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: ForX ${{ env.RELEASE_TAG }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           body_path: release-notes.md
           files: |
             release-assets/*
