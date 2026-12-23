@@ -68,10 +68,13 @@ def test_apply_stamps_identity_builder_and_desktop_plugins(repo):
 
     pkg = json.loads((repo / "apps/desktop/package.json").read_text(encoding="utf-8"))
     assert pkg["name"] == "forx" and pkg["productName"] == "ForX"
+    assert pkg["author"] == "ForX" and pkg["description"] == "ForX Agent"
     assert (repo / "apps/desktop/assets/icon.ico").read_bytes() == (ROOT / "branding/forx/icons/icon.ico").read_bytes()
 
     builder = (repo / "apps/desktop/electron-builder.config.cjs").read_text(encoding="utf-8")
     assert "target: [\"nsis\"]" in builder
+    assert "toolsets: { nsis: '0.0.0' }" in builder
+    assert "oneClick: false" in builder
     assert "title: \"ForX Installer\"" in builder
     assert "maintainer: \"ForX <support@zkjg.com>\"" in builder
 
