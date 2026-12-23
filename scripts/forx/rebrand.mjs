@@ -109,6 +109,20 @@ function patchPackage(text) {
 }
 
 function patchBuilderConfig(text) {
+  text = once(
+    text,
+    [
+      '  publish: channelRequest ? null : !channel',
+      '    ? null',
+      '    : [',
+      '        publicUrl',
+      "          ? { provider: 'generic', url: publicUrl, channel }",
+      "          : { provider: 'github', owner, repo, channel }",
+      '      ],',
+    ].join('\n'),
+    '  publish: null,',
+    'publish config'
+  )
   if (brand.dmg?.title) {
     text = once(text, "title: 'Hermes Agent Installer'", `title: ${JSON.stringify(brand.dmg.title)}`, 'dmg.title')
   }
