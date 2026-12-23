@@ -55,9 +55,10 @@ jobs:
 
       - name: Run ForX desktop plugin vitest suites
         run: |
+          ROOT_DIR="$PWD"
           for dir in plugins/forx-desktop plugins/forx-ppt plugins/enterprise-kb plugins/model-providers/newapi plugins/paper-compare; do
             echo "=== vitest: $dir ==="
-            ./apps/desktop/node_modules/.bin/vitest run -c "$dir/vitest.config.mjs"
+            pnpm --dir apps/desktop exec vitest run --root "$ROOT_DIR" -c "$ROOT_DIR/$dir/vitest.config.mjs"
           done
 
       - name: Run ForX Python tests & private-import guard
