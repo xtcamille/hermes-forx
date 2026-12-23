@@ -101,6 +101,10 @@ function patchPackage(text) {
   const pkg = JSON.parse(text)
   pkg.name = brand.package.name
   pkg.productName = brand.package.productName
+  pkg.author = brand.exe.CompanyName
+  pkg.description = brand.exe.FileDescription
+  pkg.homepage = 'https://github.com/xtcamille/hermes-forx#readme'
+  pkg.repository = { type: 'git', url: 'git+https://github.com/xtcamille/hermes-forx.git' }
   return JSON.stringify(pkg, null, 2) + '\n'
 }
 
@@ -108,7 +112,29 @@ function patchBuilderConfig(text) {
   if (brand.dmg?.title) {
     text = once(text, "title: 'Hermes Agent Installer'", `title: ${JSON.stringify(brand.dmg.title)}`, 'dmg.title')
   }
-  text = once(text, "target: ['msix']", `target: [${JSON.stringify(winTarget)}]`, 'win.target')
+  text = once(
+    text,
+    "target: ['msix'],",
+    `target: [${JSON.stringify(winTarget)}],`,
+    'win.target'
+  )
+  text = once(
+    text,
+    "  msix: {",
+    [
+      "  toolsets: { nsis: '0.0.0' },",
+      '  nsis: {',
+      '    oneClick: false,',
+      '    allowToChangeInstallationDirectory: true,',
+      '    perMachine: false,',
+      '    shortcutName: displayName,',
+      '    uninstallDisplayName: displayName,',
+      '    warningsAsErrors: false',
+      '  },',
+      '  msix: {',
+    ].join('\n'),
+    'toolsets/nsis config'
+  )
   if (brand.linux?.maintainer) {
     text = once(text, "maintainer: 'Nous Research <support@nousresearch.com>'", `maintainer: ${JSON.stringify(brand.linux.maintainer)}`, 'linux.maintainer')
   }
