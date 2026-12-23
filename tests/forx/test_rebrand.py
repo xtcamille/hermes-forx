@@ -72,6 +72,7 @@ def test_apply_stamps_identity_builder_and_desktop_plugins(repo):
     assert (repo / "apps/desktop/assets/icon.ico").read_bytes() == (ROOT / "branding/forx/icons/icon.ico").read_bytes()
 
     builder = (repo / "apps/desktop/electron-builder.config.cjs").read_text(encoding="utf-8")
+    assert "publish: null," in builder
     assert "target: [\"nsis\"]" in builder
     assert "toolsets: { nsis: '0.0.0' }" in builder
     assert "oneClick: false" in builder

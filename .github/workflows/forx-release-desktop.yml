@@ -54,7 +54,6 @@ jobs:
               apps/desktop/release/*.exe
               apps/desktop/release/*.zip
               apps/desktop/release/*.blockmap
-              apps/desktop/release/latest.yml
           - os: macos
             runner: macos-15
             win_target: nsis
@@ -62,7 +61,7 @@ jobs:
             artifact_glob: |
               apps/desktop/release/*.dmg
               apps/desktop/release/*.zip
-              apps/desktop/release/*-mac.yml
+              apps/desktop/release/*.blockmap
     steps:
       - uses: actions/checkout@v4
         with:
