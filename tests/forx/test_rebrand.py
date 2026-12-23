@@ -76,7 +76,12 @@ def test_apply_stamps_identity_builder_and_desktop_plugins(repo):
     assert "maintainer: \"ForX <support@zkjg.com>\"" in builder
 
     assert "'nsis'" in (repo / "apps/desktop/scripts/run-electron-builder.mjs").read_text(encoding="utf-8")
-    assert "'nsis'" in (repo / "apps/desktop/scripts/prepare-packaging-tools.mjs").read_text(encoding="utf-8")
+    prep = (repo / "apps/desktop/scripts/prepare-packaging-tools.mjs").read_text(encoding="utf-8")
+    assert "'nsis'" in prep and prep.startswith("#!/usr/bin/env node\n")
+    for rel in TARGETS:
+        if rel.endswith((".js", ".cjs", ".mjs")):
+            chk = subprocess.run(["node", "--check", str(repo / rel)], capture_output=True, text=True, timeout=30)
+            assert chk.returncode == 0, f"{rel}: {chk.stderr}"
 
     brand = json.loads((ROOT / "branding/forx/rebrand.json").read_text(encoding="utf-8"))
     for name in brand["desktopPlugins"]:

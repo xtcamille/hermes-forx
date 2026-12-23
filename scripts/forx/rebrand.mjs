@@ -53,6 +53,14 @@ const pluginEntries = Object.entries(brand.desktopPlugins || {}).map(([name, rel
 ])
 
 const read = p => readFileSync(p, 'utf8')
+const withMarker = text => {
+  const comment = `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state`
+  if (text.startsWith('#!')) {
+    const nl = text.indexOf('\n')
+    if (nl >= 0) return text.slice(0, nl + 1) + comment + '\n' + text.slice(nl + 1)
+  }
+  return comment + '\n' + text
+}
 const once = (text, from, to, label) => {
   const count = text.split(from).length - 1
   if (count !== 1) fail(`${label}: expected exactly one ${JSON.stringify(from)}, found ${count}`)
@@ -77,7 +85,7 @@ function patchIdentity(text) {
   text = once(text, "const variant = process.env.HERMES_DESKTOP_VARIANT || ''",
     `const idPrefix = ${JSON.stringify(product.appIdPrefix)}\nconst msixOrg = ${JSON.stringify(product.msixOrg)}\nconst variant = process.env.HERMES_DESKTOP_VARIANT || ''`,
     'variant')
-  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+  return withMarker(text)
 }
 
 function patchExe(text) {
@@ -86,7 +94,7 @@ function patchExe(text) {
   text = once(text, "CompanyName: 'Nous Research'", `CompanyName: ${JSON.stringify(brand.exe.CompanyName)}`, 'CompanyName')
   text = once(text, "LegalCopyright: 'Copyright (c) 2026 Nous Research'",
     `LegalCopyright: ${JSON.stringify(brand.exe.LegalCopyright)}`, 'LegalCopyright')
-  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+  return withMarker(text)
 }
 
 function patchPackage(text) {
@@ -104,7 +112,7 @@ function patchBuilderConfig(text) {
   if (brand.linux?.maintainer) {
     text = once(text, "maintainer: 'Nous Research <support@nousresearch.com>'", `maintainer: ${JSON.stringify(brand.linux.maintainer)}`, 'linux.maintainer')
   }
-  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+  return withMarker(text)
 }
 
 function patchRunBuilder(text) {
@@ -114,7 +122,7 @@ function patchRunBuilder(text) {
     "['dmg', 'zip', 'nsis', 'msix', 'AppImage', 'deb', 'rpm']",
     'run-electron-builder formats'
   )
-  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+  return withMarker(text)
 }
 
 function patchPrepTools(text) {
@@ -124,7 +132,7 @@ function patchPrepTools(text) {
     "['dir', 'nsis', 'msix', 'zip']",
     'prepare-packaging-tools supported formats'
   )
-  return `// ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state\n` + text
+  return withMarker(text)
 }
 
 const markerTargets = ['identity', 'exe', 'builder', 'runBuilder', 'prepTools']
@@ -201,8 +209,10 @@ for (const [name, relSrc, src, dest] of pluginEntries) {
   }
 }
 
-const syntax = spawnSync(process.execPath, ['--check', targets.identity], { encoding: 'utf8' })
-if (syntax.status !== 0) fail(`patched product-identity.cjs has a syntax error:\n${syntax.stderr}`)
+for (const key of markerTargets) {
+  const syntax = spawnSync(process.execPath, ['--check', targets[key]], { encoding: 'utf8' })
+  if (syntax.status !== 0) fail(`patched ${key} has a syntax error:\n${syntax.stderr}`)
+}
 console.log(`rebrand: applied ${product.display} (${product.appIdPrefix}, win=${winTarget}, plugins=${injectedCount}) to ${desktop}`)
 // Loading the identity needs the repo's scripts/msix-shared.mjs; a partial tree only gets the syntax check.
 if (existsSync(resolve(root, 'scripts/msix-shared.mjs'))) {
