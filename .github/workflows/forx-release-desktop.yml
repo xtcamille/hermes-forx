@@ -49,7 +49,7 @@ jobs:
           - os: windows
             runner: windows-2025
             win_target: ${{ github.event.inputs.win_target || 'nsis' }}
-            build_cmd: pnpm run dist:bundled -- --win ${{ github.event.inputs.win_target || 'nsis' }} --publish never
+            builder_args: --win ${{ github.event.inputs.win_target || 'nsis' }} --publish never
             artifact_glob: |
               apps/desktop/release/*.exe
               apps/desktop/release/*.zip
@@ -58,7 +58,7 @@ jobs:
           - os: macos
             runner: macos-15
             win_target: nsis
-            build_cmd: pnpm run dist:bundled -- --mac --publish never
+            builder_args: --mac --publish never
             artifact_glob: |
               apps/desktop/release/*.dmg
               apps/desktop/release/*.zip
@@ -68,20 +68,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Node 26 and pnpm
-        uses: actions/setup-node@v4
+      - name: Set up locked PM toolchain (Node, pnpm, uv & Python)
+        uses: ./.github/actions/setup-pm
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          toolchain: all
+          extras: '["all"]'
 
       - name: Install JavaScript dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Sync the Python backend (locked, every extra)
-        run: uv sync --locked --python 3.14 --extra all
 
       - name: Resolve release version
         shell: bash
@@ -103,14 +97,16 @@ jobs:
         working-directory: apps/desktop
         run: node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('package.json','utf8')); p.version=process.env.FORX_RELEASE_VERSION; fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\n');"
 
-      - name: Export bundled Python path and build installers
+      - name: Build bundled payload and installers
         working-directory: apps/desktop
         shell: bash
-        run: |
-          echo "HERMES_PYTHON=$(uv run --no-sync python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
-          HERMES_PYTHON="$(uv run --no-sync python -c 'import sys; print(sys.executable)')" ${{ matrix.build_cmd }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          HERMES_DESKTOP_VARIANT: bundled
+        run: |
+          pnpm run payload
+          pnpm run build
+          pnpm run builder ${{ matrix.builder_args }}
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
