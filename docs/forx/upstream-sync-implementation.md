@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.7 |
-| 日期 | 2026-12-22 |
-| 状态 | Phase 0–5 代码与校验已完成（核心白名单外差异为 **0**；待在 GitHub Web/Runner 执行上游 workflow 禁用与真实打包冒烟，随后进入 Phase 6 并行双跑） |
-| 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（`44177ae08f`，2026-12-21） |
+| 文档版本 | v1.8 |
+| 日期 | 2026-12-28 |
+| 状态 | Phase 0–5 完成，`ForX Sync Verify` 与 `ForX Release Desktop`（`forx-v2.0.0-alpha.5`）已在 GitHub Runner 跑通并出包；已完成首轮追新演练（`44177ae08f..c7440ec175`，+3,017 提交，8.79s / 0 冲突 / KPI=0）；现进入 Phase 6 内测双跑验收 |
+| 适用范围 | `xtcamille/hermes-forx` `main`（`d6993110b3`）← `NousResearch/hermes-agent` `main`（当前 `forx-v2` 基线已追新至 `c7440ec175`，2026-12-28） |
 | 数据基线 | 分叉点 `0f02b4d434`（2026-09-21）；fork 独有 135 提交；上游新增 54,233 提交（上游总计 93,784）；干跑合并 405 冲突 |
 | 维护者 | ForX 维护者（本文档以 `forx-v2` 分支追踪副本为权威版本，变更记录见 §12.D） |
 
@@ -482,7 +482,26 @@ jobs:
   - `plugins/forx-ppt/dashboard/plugin_api.py`、`plugins/forx-context/dashboard/plugin_api.py`、`analyzer.py`、`plugins/forx-publisher/dashboard/plugin_api.py`：用基于 `hermes_constants`（公开白名单）的 `_local_profile_scope` 替代私有 `_config_profile_scope` 导入。
   - `plugins/forx-ppt/storage.py`：将 `sqlite_support.open_db` 替换为公开的 `sqlite_support.apply_wal_with_fallback`。
   - `plugins/enterprise-kb/auth_ragflow.py` & `plugins/forx-publisher/publisher.py`：分别去除 `auth_constants.httpx` 间接重导出与 `hermes_cli._subprocess_compat.windows_hide_flags`。
-- **仓库零差异现状**：白名单外核心差异 **0**。尚待人工/Runner 执行项：按 [upstream-workflows-disabled.md](upstream-workflows-disabled.md) 在 GitHub Web 禁用上游工作流、触发真实 Actions runner 打包冒烟，随后进入 Phase 6 并行双跑。
+- **仓库零差异现状**：白名单外核心差异 **0**。
+
+### 8.7 CI 真实打包验证与首轮追新演练（2026-12-23 ~ 2026-12-28）
+
+**GitHub Actions 实测收口与出包（`forx-v2.0.0-alpha.5`，提交历史见 `6b0499a804`–`8fa092743c`）：**
+
+- **锁定工具链切换**：`forx-sync-verify.yml` 与 `forx-release-desktop.yml` 改用仓库内置 `./.github/actions/setup-pm` 安装锁定版本的 Node / pnpm / uv / Python。
+- **插件 Vitest 跨目录解析**：5 个插件 `vitest.config.mjs` 移除 `'vitest/config'` 导入，并将 `vitest`/`react`/`react-dom`/`@testing-library/react`/`nanostores` 等统一 alias 到 `apps/desktop/node_modules/`，配合 `pnpm --dir apps/desktop exec vitest run --root "$ROOT_DIR"` 在干净 runner 全部跑绿。
+- **消除运行期 PyYAML 隐藏故障**：排查出 `upstream/main` 已全面转向 `ruamel.yaml`，把 ForX 插件（`forx-brand`、`forx-publisher`、`paper-compare`）及测试中全部 `import yaml` 迁移为公开接口 `hermes_yaml`（`safe_load` / `safe_dump`）。
+- **NSIS 与覆盖层打包定型**：`scripts/forx/rebrand.mjs` 新增 `withMarker()` 保留目标脚本首行 `#!/usr/bin/env node`、将 `electron-builder.config.cjs` 改为 `toolsets: { nsis: '0.0.0' }`（规避 `makensis.cmd` 批处理引号截断）与 `publish: null`（避免触发 `GH_TOKEN` 校验）并补齐 ForX 元数据；`ForX Sync Verify` 与 `ForX Release Desktop`（`forx-v2.0.0-alpha.5`）均在云端跑通。
+
+**首轮真实追新演练（2026-12-28，基线 `44177ae08f` → `c7440ec175`）：**
+
+- 清理 `forx-v2.0.0-alpha.1`–`alpha.4` 废旧试跑 tag，保留 `forx-v2.0.0-alpha.5`。
+- `git fetch upstream main` 拉取上游 1 周新增的 **3,017 个提交**；执行 `git rebase upstream/main` 重放全部 19 个 ForX 提交：**耗时 8.79 秒、0 冲突、0 人工介入**。
+- 变基后实测复核全绿：12 个 Python 单测文件 **86 passed, 1 skipped**（POSIX 用例在 Windows 跳过）、5 套桌面插件 Vitest **26 passed**、`rebrand.mjs apply -> tsc --checkJs -> rebrand.mjs check` 通过、`private_import_findings` 无回归、白名单外核心差异 KPI = **`0`**。
+
+**尚待收尾动作**：
+1. 人工下载 `forx-v2.0.0-alpha.5` 按 §9.4 清单双跑验收；
+2. 切换默认分支 `main <- forx-v2` 时，按 [upstream-workflows-disabled.md](upstream-workflows-disabled.md) 在 Actions 页面禁用随之进入默认分支的上游工作流（保留 `forx-*` 前缀工作流），再打 `forx-v2.0.0` 正式发版。
 
 ### Phase 0 · 准备与核实（已完成，0.5 天）
 
@@ -669,3 +688,4 @@ git diff --name-only upstream/main...forx-v2 \
 | v1.5 | 2026-12-22 | 结合审查结果更新：统一基线计数（54,233 / 93,784 / `upstream/main`）与配置/路由命名；修正 C1（`COMPOSER_AREAS.leading` 原生可用且 Phase 4 `c11ee4fb06` 已落地）；新增长期追新护栏、运行时发现/挂载/激活接缝及发布流水线收口项（§5、§6、§7.5、§8.5、§10）；修正 §12.A KPI 过滤正则与 §7.5 YAML 语法 |
 | v1.6 | 2026-12-22 | 定稿三大关键决策：Windows 走覆盖层 NSIS（ZIP 保底，暂不上 MSIX）；C2 定稿为 GitHub Releases + 插件检查下载面板（选项②）；首启采用随包离线注入 + 本地初始化激活，不依赖首启联网 |
 | v1.7 | 2026-12-22 | Phase 4 代码完成（`7ee080854d`）及 Phase 5 清理收口：核实 B1–B7、零差异修复 `newapi` 报错匹配与 `forx-context` `auth_lattice` 残留、收敛插件私有导入、补齐 §6.1–§6.3 与 §8.6 状态，核心零差异 KPI=0 |
+| v1.8 | 2026-12-28 | 记录 `ForX Sync Verify` 与 `ForX Release Desktop` (`forx-v2.0.0-alpha.5`) 云端打包跑通与修复（`setup-pm`、`hermes_yaml`、`rebrand` shebang/NSIS `0.0.0`/`publish: null`），清理 `alpha.1`–`alpha.4`，完成首轮真实追新演练（`44177ae08f`→`c7440ec175` +3,017 提交，8.79s / 0 冲突 / KPI=0） |
