@@ -48,7 +48,7 @@ jobs:
           node scripts/forx/rebrand.mjs apply
           pnpm --dir apps/desktop run typecheck
           pnpm --dir apps/desktop run build
-          git checkout -- apps/desktop
+          git checkout -- apps/desktop web
           git clean -fd apps/desktop/src/plugins/forx-*
           rm -rf apps/desktop/.dist-build-*
           node scripts/forx/rebrand.mjs check

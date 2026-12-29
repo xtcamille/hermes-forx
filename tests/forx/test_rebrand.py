@@ -19,6 +19,10 @@ TARGETS = (
     "apps/desktop/electron-builder.config.cjs",
     "apps/desktop/scripts/run-electron-builder.mjs",
     "apps/desktop/scripts/prepare-packaging-tools.mjs",
+    "apps/desktop/index.html",
+    "apps/desktop/public/apple-touch-icon.png",
+    "web/index.html",
+    "web/public/favicon.ico",
 )
 
 
@@ -70,6 +74,10 @@ def test_apply_stamps_identity_builder_and_desktop_plugins(repo):
     assert pkg["name"] == "forx" and pkg["productName"] == "ForX"
     assert pkg["author"] == "ForX" and pkg["description"] == "ForX Agent"
     assert (repo / "apps/desktop/assets/icon.ico").read_bytes() == (ROOT / "branding/forx/icons/icon.ico").read_bytes()
+    assert (repo / "apps/desktop/public/apple-touch-icon.png").read_bytes() == (ROOT / "branding/forx/icons/icon.png").read_bytes()
+    assert (repo / "web/public/favicon.ico").read_bytes() == (ROOT / "branding/forx/icons/icon.ico").read_bytes()
+    assert "<title>ForX</title>" in (repo / "apps/desktop/index.html").read_text(encoding="utf-8")
+    assert "<title>ForX Agent - Dashboard</title>" in (repo / "web/index.html").read_text(encoding="utf-8")
 
     builder = (repo / "apps/desktop/electron-builder.config.cjs").read_text(encoding="utf-8")
     assert "publish: null," in builder

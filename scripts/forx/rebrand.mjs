@@ -19,6 +19,7 @@ const mode = args[0]
 const rootIndex = args.indexOf('--root')
 const root = resolve(rootIndex >= 0 ? args[rootIndex + 1] : here, rootIndex >= 0 ? '' : '../..')
 const desktop = resolve(root, 'apps/desktop')
+const webDir = resolve(root, 'web')
 const brandDir = resolve(root, 'branding/forx')
 
 function fail(message) {
@@ -43,8 +44,14 @@ const targets = {
   builder: resolve(desktop, 'electron-builder.config.cjs'),
   runBuilder: resolve(desktop, 'scripts/run-electron-builder.mjs'),
   prepTools: resolve(desktop, 'scripts/prepare-packaging-tools.mjs'),
+  desktopHtml: resolve(desktop, 'index.html'),
+  webHtml: resolve(webDir, 'index.html'),
 }
-const iconTargets = Object.entries(brand.icons || {}).map(([name, src]) => [resolve(desktop, 'assets', name), resolve(brandDir, src)])
+const iconTargets = [
+  ...Object.entries(brand.icons || {}).map(([name, src]) => [resolve(desktop, 'assets', name), resolve(brandDir, src)]),
+  ...(brand.icons?.['icon.png'] ? [[resolve(desktop, 'public/apple-touch-icon.png'), resolve(brandDir, brand.icons['icon.png'])]] : []),
+  ...(brand.icons?.['icon.ico'] ? [[resolve(webDir, 'public/favicon.ico'), resolve(brandDir, brand.icons['icon.ico'])]] : []),
+]
 const pluginEntries = Object.entries(brand.desktopPlugins || {}).map(([name, relSrc]) => [
   name,
   relSrc,
@@ -175,7 +182,18 @@ function patchPrepTools(text) {
   return withMarker(text)
 }
 
-const markerTargets = ['identity', 'exe', 'builder', 'runBuilder', 'prepTools']
+function patchDesktopHtml(text) {
+  text = once(text, '<title>Hermes</title>', `<title>${product.display}</title>`, 'desktop index.html title')
+  return `<!-- ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state -->\n` + text
+}
+
+function patchWebHtml(text) {
+  text = once(text, '<title>Hermes Agent - Dashboard</title>', `<title>${product.display} Agent - Dashboard</title>`, 'web index.html title')
+  return `<!-- ${MARKER} applied by scripts/forx/rebrand.mjs — never commit this state -->\n` + text
+}
+
+const markerTargets = ['identity', 'exe', 'builder', 'runBuilder', 'prepTools', 'desktopHtml', 'webHtml']
+const syntaxTargets = ['identity', 'exe', 'builder', 'runBuilder', 'prepTools']
 
 if (mode === 'check') {
   const branded = []
@@ -215,6 +233,8 @@ const filePatchers = [
   ['builder', patchBuilderConfig],
   ['runBuilder', patchRunBuilder],
   ['prepTools', patchPrepTools],
+  ['desktopHtml', patchDesktopHtml],
+  ['webHtml', patchWebHtml],
 ]
 
 const alreadyPatched = filePatchers.every(([key]) => read(targets[key]).includes(MARKER))
@@ -249,7 +269,7 @@ for (const [name, relSrc, src, dest] of pluginEntries) {
   }
 }
 
-for (const key of markerTargets) {
+for (const key of syntaxTargets) {
   const syntax = spawnSync(process.execPath, ['--check', targets[key]], { encoding: 'utf8' })
   if (syntax.status !== 0) fail(`patched ${key} has a syntax error:\n${syntax.stderr}`)
 }
